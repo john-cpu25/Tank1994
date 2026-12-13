@@ -182,7 +182,29 @@ const SFX = (() => {
       case 'spawn': tone(200, 0.3, 0.08, 'sine', 0, 600); break;
     }
   }
-  return { init, play };
+  // --- tiếng động cơ (file Sound/03 Tank Move, lặp liền mạch) ---
+  let eng = null, engBuf = null, engLoading = false;
+  function engLoad() {
+    if (engBuf || engLoading || !ac || typeof MUSIC_SRC === 'undefined' || !MUSIC_SRC.move) return;
+    engLoading = true;
+    const bin = atob(MUSIC_SRC.move.split(',')[1]), u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    ac.decodeAudioData(u.buffer, b => { engBuf = b; }, () => {});
+  }
+  function engine(level, rate) {
+    if (!ac) return;
+    if (!engBuf) { engLoad(); return; }
+    if (!eng) {
+      const src = ac.createBufferSource(); src.buffer = engBuf; src.loop = true;
+      src.loopStart = 0.06; src.loopEnd = engBuf.duration - 0.04;
+      const g = ac.createGain(); g.gain.value = 0; src.connect(g); g.connect(master); src.start(0, 0.06);
+      eng = { src, g };
+    }
+    const v = save.sound ? level : 0, t = ac.currentTime;
+    eng.g.gain.setTargetAtTime(v, t, v > eng.g.gain.value ? 0.08 : 0.18);
+    eng.src.playbackRate.setTargetAtTime(rate, t, 0.25);
+  }
+  return { init, play, engine };
 })();
 
 // ================== BÀN PHÍM ==================
@@ -2388,6 +2410,13 @@ function frame(now) {
       for (let i = 0; i < n; i++) update(dt / n);
     }
     if (state === 'brief' || state === 'shop' && shopReturn !== 'play' && G.demo) { /* tĩnh */ }
+    // động cơ xe người chơi: to khi chạy, rì rì khi đứng yên, tắt khi không ở trong trận
+    const p = G.player;
+    if (state === 'play' && !G.demo && !G.ended && p && p.alive) {
+      const mv = p.odo - (G._odoLast ?? p.odo); G._odoLast = p.odo;
+      const moving = mv > 0.0005;
+      SFX.engine(moving ? 0.55 : 0.16, moving ? (G.speedT > 0 ? 1.18 : 1.0) : 0.82);
+    } else { SFX.engine(0, 0.8); if (G) G._odoLast = undefined; }
     render();
   }
   requestAnimationFrame(frame);

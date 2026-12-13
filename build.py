@@ -10,7 +10,7 @@ items = [f"{n}:'data:image/png;base64,{b64(P('assets','original',n+'.png'))}'" f
 for f in sorted(glob.glob(P('assets', 'hd', '*.png'))):
     items.append(f"{os.path.basename(f)[:-4]}:'data:image/png;base64,{b64(f)}'")
 A = 'const ASSETS={' + ','.join(items) + '};'
-A += 'const MUSIC_SRC={' + ','.join(f"{k}:'data:audio/mpeg;base64,{b64(P('assets','sound',k+'.mp3'))}'" for k in ['start', 'over']) + '};'
+A += 'const MUSIC_SRC={' + ','.join(f"{k}:'data:audio/mpeg;base64,{b64(P('assets','sound',k+'.mp3'))}'" for k in ['start', 'over', 'move']) + '};'
 A += f"const MENU_ART='data:image/jpeg;base64,{b64(P('assets','menu_art.jpg'))}';"
 s = s.replace('/*MAPS*/', open(P('src', 'maps.js'), encoding='utf-8').read() + '\n' + A)
 s = s.replace('/*GAME*/', open(P('src', 'game.js'), encoding='utf-8').read())

@@ -12,7 +12,7 @@ Viết bằng HTML5 Canvas + JavaScript thuần, không dùng thư viện.
 | `assets/original/` | Sprite pixel gốc của game Nokia (dùng ở chế độ "Pixel gốc" và một số chi tiết) |
 | `assets/hd/` | Ảnh HD: xe tăng `hd_t_*`, nền `hd_grass/sand/road/plate`, tường `hd_crate/conc/iron/iron2/brick`, bụi cây… |
 | `assets/menu_art.jpg` | Ảnh menu neon |
-| `assets/sound/` | `start.mp3` (nhạc mở màn), `over.mp3` (khi chết / thua) |
+| `assets/sound/` | `start.mp3` (nhạc mở màn), `over.mp3` (khi chết / thua), `move.mp3` (tiếng động cơ, lặp liền mạch) |
 | `build.py` | Gộp tất cả thành 1 file `dist/Tankzors.html` (ảnh, nhạc nhúng base64) |
 | `dist/Tankzors.html` | Bản game đã đóng gói, mở trực tiếp bằng trình duyệt |
 | `tools/` | Script phụ lúc phát triển (giải mã bản đồ/chữ tiếng Việt từ JAR, cắt ảnh HD, test tự động bằng Playwright). Đường dẫn trong các script này là của máy làm việc, cần sửa lại nếu muốn chạy. |
