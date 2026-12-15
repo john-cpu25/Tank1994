@@ -160,6 +160,13 @@ kbd { background: linear-gradient(180deg, #16304a, #0a1828); color: #7ff0ff; bor
 .embers i { background: #7ff0ff; box-shadow: 0 0 6px 2px rgba(62,232,255,.7); }
 .embers i:nth-child(3n) { background: #e08aff; box-shadow: 0 0 6px 2px rgba(195,75,255,.7); }
 ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: rgba(62,232,255,.4); } ::-webkit-scrollbar-track { background: rgba(0,0,0,.3); }
+.vrow { margin: 14px 2px; }
+.vtop { display: flex; justify-content: space-between; color: #cfe6f4; font-weight: 700; margin-bottom: 6px; }
+.vtop span { color: #7ff0ff; }
+.vrow input[type=range] { width: 100%; -webkit-appearance: none; appearance: none; height: 8px; background: linear-gradient(90deg, #3ee8ff, #c34bff); border-radius: 4px; box-shadow: 0 0 8px rgba(62,232,255,.4); outline: none; }
+.vrow input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 3px solid #c34bff; box-shadow: 0 0 10px #c34bff; cursor: pointer; }
+.vrow input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid #c34bff; }
+.srow button.bulk { min-width: 120px; margin-right: 8px; font-size: 13px; }
 @media (max-width: 1000px) { #menu .art { display: none; } }
 </style>
 </head>
@@ -180,6 +187,7 @@ kbd { background: linear-gradient(180deg, #16304a, #0a1828); color: #7ff0ff; bor
       <div id="diffDesc"></div>
       <button id="hdBtn" class="sec">Đồ họa: HD</button>
       <button id="soundBtn" class="sec">Âm thanh: BẬT</button>
+      <button id="volBtn" class="sec">Âm lượng</button>
     </div>
     <div class="wallet" id="menuCoins"></div>
     <div class="hint">70 màn chiến dịch gốc · tiến trình tự lưu trên máy này<br><a href="#" id="resetBtn">Xóa tiến trình</a></div>
@@ -215,6 +223,7 @@ kbd { background: linear-gradient(180deg, #16304a, #0a1828); color: #7ff0ff; bor
     <button id="pResume">Tiếp tục (Esc)</button>
     <button id="pRestart" class="sec">Chơi lại màn này</button>
     <button id="pSkip" class="sec">Bỏ qua màn này</button>
+    <button id="pVol" class="sec">Âm lượng</button>
     <button id="pMenu" class="sec">Về menu chính</button>
   </div>
 </div></div>
@@ -238,6 +247,12 @@ kbd { background: linear-gradient(180deg, #16304a, #0a1828); color: #7ff0ff; bor
     <button id="endShop" class="sec">Xưởng</button>
     <button id="endMenu" class="sec">Menu</button>
   </div>
+</div></div>
+
+<div class="screen" id="volume"><div class="box" style="min-width:440px">
+  <h2>Âm lượng</h2>
+  <div id="volList"></div>
+  <div class="menu-col c" style="margin-top:14px"><button id="volDone">Xong (Esc)</button></div>
 </div></div>
 
 <div class="screen" id="help"><div class="box">

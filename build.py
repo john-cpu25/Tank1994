@@ -16,4 +16,5 @@ s = s.replace('/*MAPS*/', open(P('src', 'maps.js'), encoding='utf-8').read() + '
 s = s.replace('/*GAME*/', open(P('src', 'game.js'), encoding='utf-8').read())
 os.makedirs(P('dist'), exist_ok=True)
 open(P('dist', 'Tankzors.html'), 'w', encoding='utf-8').write(s)
-print('Đã tạo dist/Tankzors.html', round(len(s) / 1e6, 2), 'MB')
+open(P('dist', 'Tankzors_Full.html'), 'w', encoding='utf-8').write(s.replace('<script>\n', '<script>\nconst FULL_EDITION=true;\n', 1))
+print('Đã tạo dist/Tankzors.html và dist/Tankzors_Full.html (bản full nâng cấp)', round(len(s) / 1e6, 2), 'MB')

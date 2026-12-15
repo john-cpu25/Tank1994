@@ -15,6 +15,7 @@ Viết bằng HTML5 Canvas + JavaScript thuần, không dùng thư viện.
 | `assets/sound/` | `start.mp3` (nhạc mở màn), `over.mp3` (khi chết / thua), `move.mp3` (tiếng động cơ, lặp liền mạch) |
 | `build.py` | Gộp tất cả thành 1 file `dist/Tankzors.html` (ảnh, nhạc nhúng base64) |
 | `dist/Tankzors.html` | Bản game đã đóng gói, mở trực tiếp bằng trình duyệt |
+| `dist/Tankzors_Full.html` | Bản riêng FULL nâng cấp: mở hết 70 màn, nghiên cứu tối đa, giáp/khiên/khung gầm/radar/ảnh nhiệt tối đa, đạn & vật phẩm tự nạp đầy mỗi màn; lưu tiến trình riêng (khóa `tankzors_full_v1`) |
 | `tools/` | Script phụ lúc phát triển (giải mã bản đồ/chữ tiếng Việt từ JAR, cắt ảnh HD, test tự động bằng Playwright). Đường dẫn trong các script này là của máy làm việc, cần sửa lại nếu muốn chạy. |
 
 ## Sửa và đóng gói lại
