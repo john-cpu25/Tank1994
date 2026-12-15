@@ -887,7 +887,7 @@ function moveTank(t, dir, d, player) {
   const nx = t.x + DX[dir] * d, ny = t.y + DY[dir] * d;
   if (!tankBlocked(t, nx, ny)) {
     t.x = nx; t.y = ny; t.odo += d;
-    if (player) { // tự căn giữa làn khi chạy thẳng
+    { // tự căn giữa làn khi chạy thẳng (mọi xe)
       const horiz = dir & 1, v = horiz ? t.y : t.x, c = Math.round(v - 0.5) + 0.5, df = c - v;
       if (Math.abs(df) > 1e-3) { const st = Math.sign(df) * Math.min(Math.abs(df), d * 0.6), qx = horiz ? t.x : t.x + st, qy = horiz ? t.y + st : t.y; if (!tankBlocked(t, qx, qy)) { t.x = qx; t.y = qy; } }
     }
@@ -1255,6 +1255,13 @@ function aiUpdate(t, dt) {
     } else {
       const ld = lineClear(t, tg, t.radius);
       if (ld >= 0) {
+        // chỉ bắn khi nòng thẳng giữa làn; nếu đang lệch thì trượt vào giữa ô trước
+        const off = (ld & 1) ? Math.round(t.y - 0.5) + 0.5 - t.y : Math.round(t.x - 0.5) + 0.5 - t.x;
+        if (Math.abs(off) > 0.06) {
+          const ad = (ld & 1) ? (off > 0 ? 2 : 0) : (off > 0 ? 1 : 3), d0 = t.dir;
+          moveTank(t, ad, Math.min(t.speed * dt, Math.abs(off)), false); t.dir = d0; t.turretDir = ld;
+          return;
+        }
         t.dir = ld; t.turretDir = ld;
         if (t.cd <= 0) { fireWeapon(t, t.wpn); t.cd = enemyInterval(t); }
         if (d < 5 || t.kind === 'heavy') return;
