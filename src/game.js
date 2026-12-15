@@ -397,6 +397,11 @@ function newGame(levelIdx, demo = false) {
   else g.spawn = findFreeSpot();
   if (!hasAH) g.allyQ.length = Math.min(g.allyQ.length, 6);
   g.initAllies = g.allyQ.length;
+  // mỗi màn chiến dịch đều kết thúc bằng 1 xe trùm (nếu màn gốc chưa có)
+  if (!demo && levelIdx >= 0 && hasEH && g.enemyQ.length && !g.enemyQ.includes(7)) {
+    g.enemyQ.push(7);
+    for (const b of g.blds) if (b.kind === 'hangar' && b.fac === 1) b.left += 1;
+  }
   g.bossesLeft = g.enemyQ.filter(t => t === 7).length;
   if (demo) { g.player = null; }
   g.obj = buildObjective(m.p[26]);
@@ -819,12 +824,44 @@ function addTurret(x, y, fac) {
   t.dir = t.turretDir = irnd(0, 3); t.spawnFx = 0; t.rotT = rnd(3, 8); t.tang = t.turretDir * 4;
   return t;
 }
+function drawBossBanner(t) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const a = Math.min(1, t / 0.4, (3.2 - t) / 0.25), pulse = 0.5 + 0.5 * Math.sin(performance.now() / 90);
+  // viền đỏ nhấp nháy
+  const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
+  vg.addColorStop(0, 'rgba(255,0,0,0)'); vg.addColorStop(1, `rgba(220,20,10,${0.45 * a * (0.5 + 0.5 * pulse)})`);
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  // dải băng cảnh báo
+  const bh = 96, y = H * 0.3 - bh / 2;
+  ctx.globalAlpha = a; ctx.fillStyle = 'rgba(10,6,8,0.82)'; ctx.fillRect(0, y, W, bh);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, y - 8, W, 8); ctx.rect(0, y + bh, W, 8); ctx.clip();
+  ctx.fillStyle = '#1a1a1a'; ctx.fillRect(0, y - 8, W, bh + 16); ctx.fillStyle = '#ffb020';
+  const off = (performance.now() / 20) % 32;
+  for (let x = -32 + off; x < W + 32; x += 32) { ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.lineTo(x + 16, y - 8); ctx.lineTo(x + 8, y + bh + 8); ctx.lineTo(x - 8, y + bh + 8); ctx.fill(); }
+  ctx.restore();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '800 40px "Chakra Petch", "Segoe UI", sans-serif'; ctx.lineWidth = 6; ctx.strokeStyle = '#000';
+  const txt1 = '⚠  XE TĂNG TRÙM XUẤT HIỆN!  ⚠';
+  ctx.strokeText(txt1, W / 2, y + 38); ctx.fillStyle = `rgb(255,${Math.round(60 + 80 * pulse)},40)`; ctx.fillText(txt1, W / 2, y + 38);
+  ctx.font = '700 17px "Chakra Petch", "Segoe UI", sans-serif'; ctx.fillStyle = '#ffd9a0';
+  ctx.fillText(G.endless ? `Đợt ${G.endless.wave} — hạ gục nó để qua đợt` : ['kill', 'turretsKill', 'reachKill', 'reachBoss'].includes(G.obj && G.obj.kind) ? 'Hạ gục xe trùm để hoàn thành màn' : 'Cẩn thận — xe trùm rất trâu và bắn mạnh!', W / 2, y + 74);
+  ctx.globalAlpha = 1;
+}
+function bossAlert(h) {
+  const g = G;
+  g.quake = 3; g.bossBanner = 3.2;
+  SFX.play('bigboom', 1); setTimeout(() => SFX.play('bigboom', 0.8), 350); setTimeout(() => SFX.play('whistle', 0.7), 700);
+  g.fx.push({ t: 'ring', x: h.x, y: h.y, life: 1.2, max: 1.2, r: 4, col: '255,60,40' });
+  g.fx.push({ t: 'light', x: h.x, y: h.y, life: 1.5, max: 1.5, r: 5, c: [255, 60, 30] });
+  for (let i = 0; i < 14; i++) g.fx.push({ t: 'dust', x: h.x + rnd(-2.5, 2.5), y: h.y + rnd(-2.5, 2.5), r: rnd(0.4, 0.8), life: 1.2, max: 1.2 });
+}
 function spawnFromQueue(h, type) {
   const g = G;
   const prm = TANK_PRM[type][g.diff];
   const kind = KINDS[prm[0]];
   const t = makeTank(h.x, h.y, h.fac, kind, { hp: prm[1], wpn: prm[2], shield: prm[3], spdLvl: prm[4], boss: type === 7 });
   if (kind === 'siege') t.wpn = 0;
+  if (type === 7 && !g.demo) bossAlert(h);
   if (h.fac === 1 && !g.demo) { const m = PD().ehp; t.hp = t.maxhp = Math.max(1, Math.round(t.maxhp * m)); if (t.maxShield) t.shield = t.maxShield = Math.round(t.maxShield * m); }
   t.dir = t.turretDir = h.fac === 1 ? 2 : 0; t.ang = t.dir * 4;
   SFX.play('spawn', 0.5);
@@ -1330,6 +1367,8 @@ function update(dt) {
   g.time += g.ended ? 0 : dt;
   if (g.ended) g.endT += dt;
   g.shake = Math.max(0, g.shake - dt * 1.5);
+  if (g.quake > 0) { g.quake -= dt; g.shake = Math.max(g.shake, 0.55 + 0.35 * Math.abs(Math.sin(g.time * 23))); }
+  if (g.bossBanner > 0) g.bossBanner -= dt;
   g.freezeT = Math.max(0, g.freezeT - dt);
   g.speedT = Math.max(0, g.speedT - dt);
   // lưới phụ trợ
@@ -2655,6 +2694,7 @@ function frame(now) {
       SFX.engine(moving ? 0.55 : 0.16, moving ? (G.speedT > 0 ? 1.18 : 1.0) : 0.82);
     } else if (state !== 'volume') { SFX.engine(0, 0.8); if (G) G._odoLast = undefined; }
     render();
+    if (G.bossBanner > 0 && !G.demo) drawBossBanner(G.bossBanner);
     if (FPSM.show) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.font = '700 13px sans-serif'; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(W / 2 - 46, H - 26, 92, 20); ctx.fillStyle = FPSM.fps >= 55 ? '#7f7' : FPSM.fps >= 40 ? '#fd6' : '#f77'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(Math.round(FPSM.fps) + ' FPS' + (lowQ() ? ' · thấp' : ''), W / 2, H - 16); }
   }
   requestAnimationFrame(frame);
