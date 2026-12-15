@@ -181,6 +181,7 @@ kbd { background: linear-gradient(180deg, #16304a, #0a1828); color: #7ff0ff; bor
     <div class="menu-col">
       <button id="contBtn">Bắt đầu chơi</button>
       <button id="levelsBtn" class="sec">Chọn màn</button>
+      <button id="endlessBtn" class="sec">Chế độ vô hạn</button>
       <button id="shopBtn" class="sec">Xưởng: mua đồ &amp; nghiên cứu</button>
       <button id="helpBtn" class="sec">Hướng dẫn</button>
       <button id="diffBtn" class="sec">Độ khó: Thường</button>
@@ -266,6 +267,7 @@ kbd { background: linear-gradient(180deg, #16304a, #0a1828); color: #7ff0ff; bor
     <tr><td><kbd>R</kbd> · <kbd>T</kbd> · <kbd>G</kbd></td><td>Bộ sửa chữa · Tăng tốc · Đóng băng địch</td></tr>
     <tr><td><kbd>B</kbd></td><td>Vào xưởng khi đứng trên gara phe ta (sọc vàng xanh): sửa xe, mua đồ</td></tr>
     <tr><td><kbd>Tab</kbd> · <kbd>M</kbd> · <kbd>Esc</kbd></td><td>Bản đồ radar (cần mua Radar) · Âm thanh · Tạm dừng</td></tr>
+    <tr><td colspan=2><b>Chế độ vô hạn:</b> bản đồ ngẫu nhiên mỗi lần chơi, địch kéo tới theo từng đợt, càng về sau càng đông và mạnh; cứ 5 đợt có xe trùm. Qua mỗi đợt được thưởng xu, điểm, hồi 30% máu; mỗi 5 đợt được thêm sao. Chơi tới khi hết mạng, game lưu kỷ lục.</td></tr>
     <tr><td><kbd>F</kbd></td><td>Hiện/ẩn số FPS (kiểm tra độ mượt)</td></tr>
   </table>
   <p><b>Tiền:</b> xu (hạ địch, nhặt đồng xu, thắng màn) dùng mua đạn, vũ khí, giáp. Ngôi sao ★ (nhặt trên bản đồ, thắng màn lần đầu +3) dùng để nghiên cứu mở khóa loại đạn và vũ khí mới.</p>
@@ -535,6 +537,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; dirStack
 
 // ================== BẢN ĐỒ ==================
 function decodeMap(idx) {
+  if (idx === -1) return genEndlessMap();
   const M = MAPS[idx];
   const w = M.w, h = M.h, out = [];
   for (let i = 0; i < w * h; i++) out.push(parseInt(M.d.substr(i * 2, 2), 16) + 1);
@@ -542,6 +545,99 @@ function decodeMap(idx) {
 }
 
 let G = null; // trạng thái màn chơi hiện tại
+
+// ================== CHẾ ĐỘ VÔ HẠN ==================
+// Bản đồ ngẫu nhiên đối xứng, địch kéo đến theo từng đợt, mỗi đợt đông và mạnh hơn; chơi tới khi hết mạng.
+function genEndlessMap() {
+  const w = 28, h = 22, codes = new Array(w * h).fill(0).map(() => irnd(1, 6));
+  const at = (x, y) => y * w + x;
+  // vạt cát
+  for (let k = 0; k < 4; k++) { const cx = irnd(3, w - 4), cy = irnd(4, h - 5), r = rnd(2, 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.hypot(x - cx, (y - cy) * 1.2) < r + rnd(-0.6, 0.6)) codes[at(x, y)] = irnd(11, 14); }
+  const ph = [[3, 1], [w >> 1, 1], [w - 4, 1]], pp = [w >> 1, h - 2];
+  const nearHangar = (x, y) => ph.concat([pp]).some(([hx, hy]) => Math.abs(hx - x) <= 2 && Math.abs(hy - y) <= 2);
+  const put = (x, y, code) => {
+    for (const xx of [x, w - 1 - x]) if (xx >= 0 && xx < w && y >= 0 && y < h && !nearHangar(xx, y)) {
+      const sand = codes[at(xx, y)] >= 11 && codes[at(xx, y)] <= 14;
+      codes[at(xx, y)] = code === 'tree' ? (sand ? 143 : 145) : code;
+    }
+  };
+  // cụm tường đối xứng trái–phải: thùng gỗ, bê tông, thép, bụi cây
+  const n = irnd(16, 22);
+  for (let i = 0; i < n; i++) {
+    const x = irnd(1, (w >> 1) - 1), y = irnd(3, h - 4), r = Math.random();
+    const code = r < 0.45 ? 130 : r < 0.75 ? 138 + irnd(0, 2) : r < 0.85 ? 141 : 'tree';
+    const shape = irnd(0, 3);
+    if (shape === 0) for (let k = 0; k < irnd(2, 5); k++) put(x + k, y, code);            // hàng ngang
+    else if (shape === 1) for (let k = 0; k < irnd(2, 4); k++) put(x, y + k, code);       // hàng dọc
+    else if (shape === 2) { put(x, y, code); put(x + 1, y, code); put(x, y + 1, code); put(x + 1, y + 1, code); } // khối 2×2
+    else { put(x, y, code); put(x + 1, y, code); put(x + 2, y, code); put(x + 1, y + 1, code); } // chữ T
+  }
+  for (let i = 0; i < 4; i++) { const x = irnd(1, (w >> 1) - 2), y = irnd(4, h - 5); if (!nearHangar(x, y) && codes[at(x, y)] < 11) { codes[at(x, y)] = 99; codes[at(w - 1 - x, y)] = 99; } }
+  for (const [x, y] of ph) codes[at(x, y)] = 101;
+  codes[at(pp[0], pp[1])] = 100;
+  const p = new Array(198).fill(0);
+  p[1] = 4; p[10] = 1; p[19] = 1; p[22] = 6; p[24] = 1; p[26] = 1; p[126] = 4; p[127] = 4; p[140] = 1;
+  for (let i = 0; i < 3; i++) { p[33 + i] = 9999; p[53 + i] = 1; }
+  p[141] = 0; p[151] = 1;
+  return { w, h, codes, p };
+}
+const ENDLESS_INFO = { n: 'Vô hạn', b: '', v: '', hi: [] };
+function startEndless() {
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  if (save.ammo.light < 30) save.ammo.light = 30;
+  fullTopUp(); persist();
+  const g = newGame(-1, false);
+  g.info = ENDLESS_INFO; g.enemyQ = []; g.allyQ = [];
+  g.endless = { wave: 0, score: 0, breakT: 3 };
+  g.obj = { kind: 'endless', timer: 0, text: 'Chế độ vô hạn — chuẩn bị, đợt 1 sắp tới!', short: 'Vô hạn' };
+  state = 'play'; hideScreens(); MUSIC.play('start');
+}
+function endlessBest() { return save.endless || (save.endless = { wave: 0, score: 0 }); }
+function endlessUpdate(dt) {
+  const g = G, E = g.endless;
+  if (!E || g.ended) return;
+  const alive = g.tanks.filter(t => t.alive && t.fac === 1 && t.kind !== 'turret').length;
+  if (E.breakT > 0) {
+    E.breakT -= dt;
+    g.obj.text = `Vô hạn · Đợt ${E.wave + 1} bắt đầu sau ${Math.ceil(Math.max(0, E.breakT))}s · Điểm ${E.score} · Kỷ lục đợt ${endlessBest().wave}`;
+    if (E.breakT <= 0) endlessWave();
+    return;
+  }
+  g.obj.text = `Vô hạn · Đợt ${E.wave} · Còn ${g.enemyQ.length + alive} địch · Điểm ${E.score} · Kỷ lục đợt ${endlessBest().wave}`;
+  if (!g.enemyQ.length && alive === 0) {
+    // hết đợt: thưởng
+    const coin = Math.round((30 + E.wave * 15) * PD().reward), pts = E.wave * 100;
+    E.score += pts; save.coins += coin; g.earned += coin;
+    let msg = `Đã qua đợt ${E.wave}! +${coin} xu, +${pts} điểm`;
+    if (E.wave % 5 === 0) { const st = Math.round(2 * PD().stars); save.stars += st; g.starsGot = (g.starsGot || 0) + st; msg += `, +${st} ★`; }
+    toast(msg, 3, 'good'); SFX.play('win');
+    const p = g.player; if (p && p.alive) p.hp = Math.min(p.maxhp, p.hp + Math.ceil(p.maxhp * 0.3));
+    E.breakT = 5; persist();
+  }
+}
+function endlessWave() {
+  const g = G, E = g.endless; E.wave++;
+  g.diff = Math.min(4, Math.floor((E.wave - 1) / 3));
+  g.enemyLimit = Math.min(10, 3 + Math.floor(E.wave / 2));
+  const count = Math.min(40, 4 + E.wave * 2);
+  // trọng số loại xe theo đợt: 0–2 tăng nhẹ, 3 cảm tử, 4–5 tăng nặng, 6 pháo công thành, 7 trùm
+  const wts = [[0, 6], [1, 4], [2, Math.min(5, E.wave)], [3, E.wave >= 2 ? 3 : 0], [4, E.wave >= 3 ? 3 : 0], [5, E.wave >= 6 ? 3 : 0], [6, E.wave >= 4 ? 2 : 0]];
+  const tot = wts.reduce((a, b) => a + b[1], 0);
+  const q = [];
+  for (let i = 0; i < count; i++) { let r = Math.random() * tot; for (const [t, wgt] of wts) { if ((r -= wgt) < 0) { q.push(t); break; } } }
+  if (E.wave % 5 === 0) for (let i = 0; i < Math.floor(E.wave / 5); i++) q.push(7);
+  g.enemyQ = q; g.bossesLeft = q.filter(t => t === 7).length;
+  for (const b of g.blds) if (b.kind === 'hangar' && b.fac === 1) { b.left = 9999; b.active = true; b.spawnT = rnd(0.3, 1.5); }
+  // tiếp tế đầu đợt
+  for (let i = 0; i < (E.wave % 3 === 0 ? 2 : 1); i++) { const s = findFreeSpot2(); if (s) g.bonuses.push({ x: s.x, y: s.y, t: ['fix', 'money', 'speed', 'star', 'box1'][irnd(0, 4)], ph: 0, life: 30 }); }
+  toast(E.wave % 5 === 0 ? `ĐỢT ${E.wave} — XE TRÙM XUẤT HIỆN!` : `ĐỢT ${E.wave} — ${q.length} xe địch`, 2.5, E.wave % 5 === 0 ? 'warn' : '');
+  SFX.play('spawn');
+}
+function findFreeSpot2() {
+  const g = G;
+  for (let k = 0; k < 60; k++) { const x = irnd(1, g.w - 2), y = irnd(4, g.h - 4), c = g.cells[y * g.w + x]; if (!c.w && !c.b) return { x: x + 0.5, y: y + 0.5 }; }
+  return null;
+}
 
 function newGame(levelIdx, demo = false) {
   const m = decodeMap(levelIdx);
@@ -925,6 +1021,7 @@ function alliesLeft() { return G.allyQ.length + G.tanks.filter(t => t.alive && t
 function checkObjective() {
   const g = G, o = g.obj;
   if (g.ended || g.demo) return;
+  if (g.endless) return endlessUpdate(G._dt || 1 / 60);
   const el = enemiesLeft();
   const tur = g.tanks.some(t => t.alive && t.fac === 1 && t.kind === 'turret');
   const bAlive = (k, f) => g.blds.some(b => b.kind === k && b.fac === f && b.alive);
@@ -978,7 +1075,10 @@ function endMission(win, reason) {
     save.done[g.lvl] = true;
     save.unlocked = Math.max(save.unlocked, Math.min(MAPS.length, g.lvl + 2));
     SFX.play('win');
-  } else { SFX.play('lose'); if (!MUSIC.busy('over')) MUSIC.play('over'); }
+  } else {
+    SFX.play('lose'); if (!MUSIC.busy('over')) MUSIC.play('over');
+    if (g.endless) { const B = endlessBest(), E = g.endless; g.newRecord = E.wave > B.wave || (E.wave === B.wave && E.score > B.score); if (E.score > B.score) B.score = E.score; if (E.wave > B.wave) B.wave = E.wave; }
+  }
   persist();
 }
 
@@ -1246,6 +1346,7 @@ function killTank(t, srcFac) {
   if (t.fac === 1 && srcFac === 0) {
     const coin = Math.round((t.boss ? 100 : KIND[t.kind].coin) * PD().reward);
     g.earned += coin; save.coins += coin; g.kills++;
+    if (g.endless) g.endless.score += t.boss ? 500 : { light: 10, kamikaze: 15, heavy: 30, siege: 30 }[t.kind] * (1 + Math.floor(g.endless.wave / 5));
     if (!g.demo && Math.random() < (t.boss ? 1 : 0.16)) {
       const types = ['star', 'money', 'money', 'fix', 'speed', 'timer', 'box1', 'box2', 'box3', 'life'];
       g.bonuses.push({ x: Math.floor(t.x) + 0.5, y: Math.floor(t.y) + 0.5, t: types[irnd(0, types.length - 1)], ph: 0, life: 15 });
@@ -2524,6 +2625,7 @@ function goMenu() {
   $('soundBtn').textContent = 'Âm thanh: ' + (save.sound ? 'BẬT' : 'TẮT');
   $('hdBtn').textContent = 'Đồ họa: ' + (hdOn() ? 'HD' : 'Pixel gốc');
   showDiff(); showQ();
+  { const B = endlessBest(); $('endlessBtn').textContent = 'Chế độ vô hạn' + (B.wave ? ` · kỷ lục đợt ${B.wave}` : ''); }
   showScreen('menu');
 }
 // ảnh thu nhỏ bản đồ từ ô nền gốc
@@ -2610,7 +2712,7 @@ function startLevel() {
   state = 'play'; hideScreens();
   MUSIC.play('start');
 }
-function openPause() { if (state !== 'play' || G.ended) return; state = 'pause'; showScreen('pause'); }
+function openPause() { if (state !== 'play' || G.ended) return; state = 'pause'; $('pSkip').style.display = G.endless ? 'none' : ''; showScreen('pause'); }
 function resume() { state = 'play'; hideScreens(); }
 let shopReturn = 'menu';
 function openShop(from) {
@@ -2698,6 +2800,14 @@ function syncPlayer() {
 function showEnd() {
   const g = G;
   state = 'end';
+  if (g.endless) {
+    const E = g.endless, B = endlessBest();
+    $('endTitle').textContent = g.newRecord ? 'KỶ LỤC MỚI!' : 'KẾT THÚC CHẾ ĐỘ VÔ HẠN'; $('endTitle').className = g.newRecord ? 'win' : 'lose';
+    $('endBanner').src = ASSETS.menu_final_pict;
+    $('endReason').textContent = `Trụ được tới đợt ${E.wave} · Điểm ${E.score} · Hạ ${g.kills} xe · Thời gian ${fmtTime(g.time)}\nKỷ lục: đợt ${B.wave} · ${B.score} điểm · Độ khó: ${PD().name}`;
+    $('endNext').style.display = 'none'; $('endFinal').style.display = 'none';
+    updateEndCoins(); showScreen('end'); return;
+  }
   $('endTitle').textContent = g.result ? 'NHIỆM VỤ HOÀN THÀNH' : 'NHIỆM VỤ THẤT BẠI';
   $('endTitle').className = g.result ? 'win' : 'lose';
   $('endBanner').src = g.result ? ASSETS.menu_pict : ASSETS.menu_final_pict;
@@ -2730,7 +2840,7 @@ function onKey(code) {
     if (code === 'Enter' || code === 'Space') startLevel();
     if (code === 'Escape') openLevels();
   } else if (state === 'end') {
-    if (code === 'Enter') { if (G.result && G.lvl + 1 < MAPS.length) openBrief(G.lvl + 1); else if (!G.result) openBrief(G.lvl); }
+    if (code === 'Enter') { if (G.endless) startEndless(); else if (G.result && G.lvl + 1 < MAPS.length) openBrief(G.lvl + 1); else if (!G.result) openBrief(G.lvl); }
     if (code === 'Escape') goMenu();
   } else if (state === 'volume' && code === 'Escape') closeVolume();
   else if (state === 'shop' && code === 'Escape') closeShop();
@@ -2781,12 +2891,13 @@ bind('helpBack', goMenu);
 bind('briefStart', startLevel);
 bind('briefBack', openLevels);
 bind('pResume', resume);
-bind('pRestart', () => openBrief(G.lvl));
+bind('pRestart', () => G.endless ? startEndless() : openBrief(G.lvl));
 bind('pSkip', () => { save.unlocked = Math.max(save.unlocked, Math.min(MAPS.length, G.lvl + 2)); persist(); if (G.lvl + 1 < MAPS.length) openBrief(G.lvl + 1); else goMenu(); });
 bind('pMenu', goMenu);
 bind('shopBack', closeShop);
 bind('endNext', () => openBrief(G.lvl + 1));
-bind('endRetry', () => openBrief(G.lvl));
+bind('endRetry', () => G.endless ? startEndless() : openBrief(G.lvl));
+bind('endlessBtn', startEndless);
 bind('endShop', () => openShop('end'));
 bind('endMenu', goMenu);
 bind('endFinal', goMenu);
