@@ -1062,13 +1062,21 @@ function tankBlocked(t, x, y) {
 function moveTank(t, dir, d, player) {
   if (dir !== t.dir) {
     if (player && (dir & 1) !== (t.dir & 1)) {
-      if (dir & 1) { const s = Math.round(t.y * 2) / 2; if (!tankBlocked(t, t.x, s)) t.y = s; }
-      else { const s = Math.round(t.x * 2) / 2; if (!tankBlocked(t, s, t.y)) t.x = s; }
+      // khi rẽ: đặt xe vào giữa ô (n + 0.5) để nòng súng thẳng hàng với ô, không bắn lệch nửa ô
+      if (dir & 1) { const c = Math.round(t.y - 0.5) + 0.5, s2 = Math.round(t.y * 2) / 2; if (!tankBlocked(t, t.x, c)) t.y = c; else if (!tankBlocked(t, t.x, s2)) t.y = s2; }
+      else { const c = Math.round(t.x - 0.5) + 0.5, s2 = Math.round(t.x * 2) / 2; if (!tankBlocked(t, c, t.y)) t.x = c; else if (!tankBlocked(t, s2, t.y)) t.x = s2; }
     }
     t.dir = dir;
   }
   const nx = t.x + DX[dir] * d, ny = t.y + DY[dir] * d;
-  if (!tankBlocked(t, nx, ny)) { t.x = nx; t.y = ny; t.odo += d; return true; }
+  if (!tankBlocked(t, nx, ny)) {
+    t.x = nx; t.y = ny; t.odo += d;
+    if (player) { // tự căn giữa làn khi chạy thẳng
+      const horiz = dir & 1, v = horiz ? t.y : t.x, c = Math.round(v - 0.5) + 0.5, df = c - v;
+      if (Math.abs(df) > 1e-3) { const st = Math.sign(df) * Math.min(Math.abs(df), d * 0.6), qx = horiz ? t.x : t.x + st, qy = horiz ? t.y + st : t.y; if (!tankBlocked(t, qx, qy)) { t.x = qx; t.y = qy; } }
+    }
+    return true;
+  }
   let lo = 0, hi = d;
   for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (!tankBlocked(t, t.x + DX[dir] * m, t.y + DY[dir] * m)) lo = m; else hi = m; }
   if (lo > 0.002) { t.x += DX[dir] * lo; t.y += DY[dir] * lo; t.odo += lo; return true; }
