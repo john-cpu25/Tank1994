@@ -186,6 +186,7 @@ kbd { background: linear-gradient(180deg, #16304a, #0a1828); color: #7ff0ff; bor
       <button id="diffBtn" class="sec">Độ khó: Thường</button>
       <div id="diffDesc"></div>
       <button id="hdBtn" class="sec">Đồ họa: HD</button>
+      <button id="qBtn" class="sec">Chất lượng: Tự động</button>
       <button id="soundBtn" class="sec">Âm thanh: BẬT</button>
       <button id="volBtn" class="sec">Âm lượng</button>
     </div>
@@ -265,6 +266,7 @@ kbd { background: linear-gradient(180deg, #16304a, #0a1828); color: #7ff0ff; bor
     <tr><td><kbd>R</kbd> · <kbd>T</kbd> · <kbd>G</kbd></td><td>Bộ sửa chữa · Tăng tốc · Đóng băng địch</td></tr>
     <tr><td><kbd>B</kbd></td><td>Vào xưởng khi đứng trên gara phe ta (sọc vàng xanh): sửa xe, mua đồ</td></tr>
     <tr><td><kbd>Tab</kbd> · <kbd>M</kbd> · <kbd>Esc</kbd></td><td>Bản đồ radar (cần mua Radar) · Âm thanh · Tạm dừng</td></tr>
+    <tr><td><kbd>F</kbd></td><td>Hiện/ẩn số FPS (kiểm tra độ mượt)</td></tr>
   </table>
   <p><b>Tiền:</b> xu (hạ địch, nhặt đồng xu, thắng màn) dùng mua đạn, vũ khí, giáp. Ngôi sao ★ (nhặt trên bản đồ, thắng màn lần đầu +3) dùng để nghiên cứu mở khóa loại đạn và vũ khí mới.</p>
   <p><b>Máu:</b> 5 máu gốc + giáp tạm thời (mất 1 điểm mỗi lần bị hạ) + giáp vĩnh viễn + khiên năng lượng xanh tự hồi (mất khi bị hạ). Khung gầm cải tiến cho thêm 9 máu.</p>
@@ -285,7 +287,8 @@ let W = 0, H = 0, DPR = 1, OVL = null;
 function resize() {
   W = innerWidth; H = innerHeight;
   // giới hạn độ phân giải vẽ (màn 2K/4K + phóng to Windows làm canvas quá lớn → giật)
-  DPR = Math.max(1, Math.min(window.devicePixelRatio || 1, 1.5, 2200 / Math.max(1, W)));
+  let lq = false; try { lq = lowQ(); } catch (e) {}
+  DPR = lq ? 1 : Math.max(1, Math.min(window.devicePixelRatio || 1, 1.5, 2200 / Math.max(1, W)));
   OVL = null;
   cv.width = W * DPR; cv.height = H * DPR;
   cv.style.width = W + 'px'; cv.style.height = H + 'px';
@@ -309,6 +312,10 @@ const PDIFF = [
   { name: 'Khó', col: '#ffb43e', desc: 'Như bản gốc Nokia; 3 mạng · thưởng xu ×2.2, sao ×2', dmgIn: 1, ehp: 1, fire: 1, reward: 2.2, stars: 2, lives: 3 },
   { name: 'Ác mộng', col: '#ff4a7a', desc: 'Địch trâu, bắn dồn dập; 3 mạng · thưởng xu ×3, sao ×3', dmgIn: 1.4, ehp: 1.3, fire: 0.8, reward: 3, stars: 3, lives: 3 },
 ];
+// ===== Chất lượng hình ảnh: 'cao' | 'thap' | 'auto' (tự hạ khi máy chậm) =====
+let LOWQ = false;
+function lowQ() { return save.q === 'thap' || (save.q === 'auto' && LOWQ); }
+const FPSM = { t: 0, n: 0, fps: 60, slow: 0, show: false };
 function PD() { return PDIFF[save && save.pdiff != null ? save.pdiff : 1] || PDIFF[1]; }
 function defSave() {
   return { unlocked: 1, done: {}, coins: 200, stars: 0, sound: true,
@@ -317,7 +324,7 @@ function defSave() {
     it: { repair: 1, speed: 1, freeze: 0, life: 0 },
     armTemp: 0, armPerm: 0, shield: 0, chassis: 0, radar: 0, thermal: 0,
     rs: { bullet: 0, art: 0, mine: 0, tnt: 0, armor: 0, shield: 0, air: 0, bonus: 0 },
-    selAmmo: 'light', selSp: 'arty', hd: true, pdiff: 1, vol: { start: 0.7, over: 0.7, engine: 0.8, sfx: 1 } };
+    selAmmo: 'light', selSp: 'arty', hd: true, q: 'auto', pdiff: 1, vol: { start: 0.7, over: 0.7, engine: 0.8, sfx: 1 } };
 }
 function loadSave() {
   const d = defSave();
@@ -2017,6 +2024,8 @@ function render() {
   g.camX += (tx - g.camX) * kk; g.camY += (ty - g.camY) * kk;
   const sh = g.shake * 0.2;
   const ox = W / 2 - g.camX * S + (sh ? rnd(-sh, sh) * S : 0), oy = H / 2 - g.camY * S + (sh ? rnd(-sh, sh) * S : 0);
+  const VX0 = -ox / S - 2, VY0 = -oy / S - 2, VX1 = VX0 + W / S + 4, VY1 = VY0 + H / S + 4, LQ = lowQ();
+  const inV = (x, y, m = 0) => x > VX0 - m && x < VX1 + m && y > VY0 - m && y < VY1 + m;
   g.ox = ox; g.oy = oy;
   ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * ox, DPR * oy);
   ctx.imageSmoothingEnabled = false;
@@ -2075,10 +2084,10 @@ function render() {
   for (const b of g.blds) drawBld(b);
   // bóng đổ xe
   ctx.globalAlpha = 0.32;
-  for (const t of g.tanks) if (t.alive && t.kind !== 'turret' && hdTank(t)) drawHDImg(darkImg(hdKey(t)), t.x + 0.12, t.y + 0.16, t.ang, hdSize(t));
+  if (!LQ) for (const t of g.tanks) if (t.alive && t.kind !== 'turret' && hdTank(t) && inV(t.x, t.y)) drawHDImg(darkImg(hdKey(t)), t.x + 0.12, t.y + 0.16, t.ang, hdSize(t));
   for (const t of g.tanks) if (t.alive && t.kind !== 'turret' && !hdTank(t)) { const sc = t.boss ? 1.65 : 1.2; sprDark(SHEET[t.boss ? 'heavy' : t.kind], (Math.round(t.ang) + 8) % 16, t.x - sc / 2 + 0.12, t.y - sc / 2 + 0.16, sc, sc); }
   ctx.globalAlpha = 1;
-  for (const t of g.tanks) if (t.alive) drawTank(t);
+  for (const t of g.tanks) if (t.alive && inV(t.x, t.y)) drawTank(t);
   // đạn
   const BB = { light: 0, plasma: 4, rocket: 8, ap: 13 };
   const BC = { light: '255,220,140', plasma: '110,140,255', rocket: '255,170,80', ap: '255,120,140' };
@@ -2110,14 +2119,15 @@ function render() {
   }
   // mây trôi (bóng trên mặt đất)
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, g.w, g.h); ctx.clip();
-  for (const c of g.clouds) { ctx.globalAlpha = 0.22; spr('clouds', c.f + 1, c.x - c.sc / 2 + 1.5, c.y - c.sc / 3 + 2, c.sc, c.sc * 0.67, 120, 80); }
+  if (!LQ) for (const c of g.clouds) if (inV(c.x, c.y, c.sc)) { ctx.globalAlpha = 0.22; spr('clouds', c.f + 1, c.x - c.sc / 2 + 1.5, c.y - c.sc / 3 + 2, c.sc, c.sc * 0.67, 120, 80); }
   ctx.globalAlpha = 1;
   ctx.restore();
   // cây cọ (bóng + tán, phủ lên xe)
   for (const p of g.palms) {
+    if (!inV(p.x, p.y, 2)) continue;
     const near = pl && pl.alive && Math.hypot(pl.x - p.x, pl.y - p.y) < 1.5;
     if (hdOn()) { const im = hdPalm(p.v % 3), S = 3.4; ctx.imageSmoothingEnabled = true;
-      ctx.globalAlpha = 0.4; ctx.drawImage(darkSheet('__palm' + (p.v % 3)), p.x - S / 2 + 0.45, p.y - S / 2 + 0.55, S, S);
+      ctx.globalAlpha = LQ ? 0 : 0.4; if (!LQ) ctx.drawImage(darkSheet('__palm' + (p.v % 3)), p.x - S / 2 + 0.45, p.y - S / 2 + 0.55, S, S);
       ctx.globalAlpha = near ? 0.45 : 1; ctx.drawImage(im, p.x - S / 2, p.y - S / 2, S, S); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; }
     else {
     ctx.globalAlpha = 0.5; spr('palms', 3 + (p.v % 2), p.x - 2.2 + 0.5, p.y - 2.2 + 0.6, 4.4, 4.4);
@@ -2131,6 +2141,7 @@ function render() {
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(ang); spr('aircrafts', 0, -2.1, -2.1, 4.2, 4.2); ctx.restore();
   }
   // ---- lớp ánh sáng phát quang
+  if (!LQ) {
   ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true;
   const LC = { light: [255, 200, 110], plasma: [90, 120, 255], rocket: [255, 150, 60], ap: [255, 90, 110] };
   for (const b of g.bullets) light(LC[b.kind], b.x, b.y, b.kind === 'rocket' ? 1.1 : 0.75, 0.55);
@@ -2148,10 +2159,11 @@ function render() {
   for (const b of g.bonuses) light([255, 230, 140], b.x, b.y, 0.9, 0.25 + 0.1 * Math.sin(b.ph * 5));
   for (const b of g.blds) if (b.kind === 'reactor' && b.alive) light(b.fac === 0 ? [90, 255, 120] : [255, 220, 60], b.x, b.y - 0.2, 1.4, 0.3 + 0.15 * Math.sin(g.time * 3));
   for (const t of g.tanks) if (t.alive && t.shield > 0) light([60, 140, 255], t.x, t.y, 0.9, 0.25);
+  }
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
   // mây bay phía trên
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, g.w, g.h); ctx.clip();
-  for (const c of g.clouds) { ctx.globalAlpha = 0.13; spr('clouds', c.f, c.x - c.sc / 2, c.y - c.sc / 3, c.sc, c.sc * 0.67, 120, 80); }
+  if (!LQ) for (const c of g.clouds) if (inV(c.x, c.y, c.sc)) { ctx.globalAlpha = 0.13; spr('clouds', c.f, c.x - c.sc / 2, c.y - c.sc / 3, c.sc, c.sc * 0.67, 120, 80); }
   ctx.globalAlpha = 1;
   ctx.restore();
   if (pl && pl.alive && !g.demo) g.atHangar = !!g.blds.find(b => b.kind === 'hangar' && b.fac === 0 && Math.abs(b.x - pl.x) < 0.6 && Math.abs(b.y - pl.y) < 0.6);
@@ -2170,7 +2182,7 @@ function render() {
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)'); x.fillStyle = vg; x.fillRect(0, 0, w, h);
     OVL = c; OVL._w = W; OVL._h = H;
   }
-  ctx.imageSmoothingEnabled = true; ctx.drawImage(OVL, 0, 0, W, H);
+  if (!LQ) { ctx.imageSmoothingEnabled = true; ctx.drawImage(OVL, 0, 0, W, H); }
   if (g.freezeT > 0) { ctx.fillStyle = `rgba(120,190,255,${Math.min(0.12, g.freezeT * 0.03)})`; ctx.fillRect(0, 0, W, H); }
   if (pl && pl.alive && pl.hp / pl.maxhp < 0.3 && !g.demo) { ctx.fillStyle = `rgba(255,0,0,${0.08 + 0.06 * Math.sin(g.time * 8)})`; ctx.fillRect(0, 0, W, H); }
   if (!g.demo) drawHUD();
@@ -2472,7 +2484,7 @@ function goMenu() {
   $('menuCoins').innerHTML = ''; { const im = new Image(); im.src = vIcon('coin').toDataURL(); const st = new Image(); st.src = vIcon('star').toDataURL(); $('menuCoins').append(im, `${save.coins} xu  ·  ${save.stars}`, st); }
   $('soundBtn').textContent = 'Âm thanh: ' + (save.sound ? 'BẬT' : 'TẮT');
   $('hdBtn').textContent = 'Đồ họa: ' + (hdOn() ? 'HD' : 'Pixel gốc');
-  showDiff();
+  showDiff(); showQ();
   showScreen('menu');
 }
 // ảnh thu nhỏ bản đồ từ ô nền gốc
@@ -2672,6 +2684,7 @@ function onKey(code) {
     if (code === 'KeyB' && g.atHangar) openShop('play');
     if (code === 'Tab') { if (save.radar) g.showMap = !g.showMap; else toast('Cần mua Radar để xem bản đồ', 1.2, 'warn'); }
     if (code === 'KeyM') toggleSound();
+    if (code === 'KeyF') FPSM.show = !FPSM.show;
   } else if (state === 'pause') {
     if (code === 'Escape' || code === 'KeyP') resume();
   } else if (state === 'brief') {
@@ -2685,6 +2698,9 @@ function onKey(code) {
   else if ((state === 'levels' || state === 'help') && code === 'Escape') goMenu();
   else if (state === 'menu' && code === 'Enter') openBrief(Math.min(save.unlocked, MAPS.length) - 1);
 }
+const QN = { auto: 'Tự động', cao: 'Cao', thap: 'Thấp (mượt)' };
+function showQ() { $('qBtn').textContent = 'Chất lượng: ' + QN[save.q || 'auto'] + (save.q === 'auto' && LOWQ ? ' → Thấp' : ''); }
+function toggleQ() { save.q = { auto: 'cao', cao: 'thap', thap: 'auto' }[save.q || 'auto']; LOWQ = false; FPSM.slow = 0; persist(); showQ(); resize(); if (G) makeGround(); }
 function toggleHD() { save.hd = !hdOn(); persist(); $('hdBtn').textContent = 'Đồ họa: ' + (hdOn() ? 'HD' : 'Pixel gốc'); if (G) { makeGround(); } }
 function toggleSound() { save.sound = !save.sound; if (!save.sound) MUSIC.stop(); persist(); $('soundBtn').textContent = 'Âm thanh: ' + (save.sound ? 'BẬT' : 'TẮT'); }
 
@@ -2717,6 +2733,7 @@ bind('pVol', () => openVolume('pause'));
 bind('volDone', closeVolume);
 bind('soundBtn', toggleSound);
 bind('hdBtn', toggleHD);
+bind('qBtn', toggleQ);
 function showDiff() { const d = PD(); $('diffBtn').innerHTML = ''; const b = document.createElement('b'); b.textContent = d.name; b.style.color = d.col; $('diffBtn').append('Độ khó: ', b); $('diffDesc').textContent = d.desc; }
 bind('diffBtn', () => { save.pdiff = ((save.pdiff ?? 1) + 1) % PDIFF.length; persist(); showDiff(); });
 bind('resetBtn', () => { if (confirm('Xóa toàn bộ tiến trình và bắt đầu lại từ đầu?')) { save = defSave(); persist(); goMenu(); } });
@@ -2738,7 +2755,17 @@ bind('endFinal', goMenu);
 // ================== VÒNG LẶP ==================
 let lastT = performance.now();
 function frame(now) {
-  let dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  const rawDt = (now - lastT) / 1000;
+  let dt = Math.min(0.05, rawDt); lastT = now;
+  // đo FPS; chế độ 'auto' tự chuyển chất lượng thấp nếu dưới ~45 FPS liên tục 4 giây trong trận
+  FPSM.t += rawDt; FPSM.n++;
+  if (FPSM.t >= 1) {
+    FPSM.fps = FPSM.n / FPSM.t; FPSM.t = 0; FPSM.n = 0;
+    if (state === 'play' && save.q === 'auto' && !LOWQ) {
+      FPSM.slow = FPSM.fps < 45 ? FPSM.slow + 1 : 0;
+      if (FPSM.slow >= 4) { LOWQ = true; resize(); if (G) makeGround(); toast('Máy hơi chậm → đã tự giảm hiệu ứng để mượt hơn (đổi ở menu: Chất lượng)', 3, 'warn'); }
+    }
+  }
   if (G) {
     G._dt = dt;
     const running = state === 'play' || state === 'menu' || state === 'levels' || state === 'help' || (state === 'end');
@@ -2756,6 +2783,7 @@ function frame(now) {
       SFX.engine(moving ? 0.55 : 0.16, moving ? (G.speedT > 0 ? 1.18 : 1.0) : 0.82);
     } else if (state !== 'volume') { SFX.engine(0, 0.8); if (G) G._odoLast = undefined; }
     render();
+    if (FPSM.show) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.font = '700 13px sans-serif'; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(W / 2 - 46, H - 26, 92, 20); ctx.fillStyle = FPSM.fps >= 55 ? '#7f7' : FPSM.fps >= 40 ? '#fd6' : '#f77'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(Math.round(FPSM.fps) + ' FPS' + (lowQ() ? ' · thấp' : ''), W / 2, H - 16); }
   }
   requestAnimationFrame(frame);
 }
