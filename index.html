@@ -1095,6 +1095,41 @@ function moveTank(t, dir, d, player) {
   return false;
 }
 
+// Di chuyển theo từng ô (xe người chơi): mỗi lần đi trọn 1 ô, dừng ở giữa ô
+function gridMove(p, want, step) {
+  const cx = v => Math.round(v - 0.5) + 0.5;
+  if (p.mv && (Math.abs(p.mv.tx - p.x) > 1.6 || Math.abs(p.mv.ty - p.y) > 1.6)) p.mv = null; // vừa hồi sinh/dịch chuyển
+  let guard = 0;
+  while (step > 1e-6 && guard++ < 4) {
+    if (!p.mv) {
+      if (want < 0) { // đứng yên: trượt nốt vào giữa ô nếu đang lệch
+        const ax = cx(p.x), ay = cx(p.y);
+        if (Math.abs(ax - p.x) > 1e-3 || Math.abs(ay - p.y) > 1e-3) p.mv = { tx: ax, ty: ay, ox: p.x, oy: p.y };
+        else return;
+      } else {
+        // đặt về giữa ô hiện tại rồi xét ô kế tiếp theo hướng muốn đi
+        const bx = cx(p.x), by = cx(p.y);
+        p.dir = want; p.turretDir = want;
+        if (Math.abs(bx - p.x) > 1e-3 || Math.abs(by - p.y) > 1e-3) { p.mv = { tx: bx, ty: by, ox: p.x, oy: p.y }; }
+        else {
+          const tx = bx + DX[want], ty = by + DY[want];
+          if (tankBlocked(p, tx, ty)) return; // tường/xe chắn: chỉ quay nòng
+          p.mv = { tx, ty, ox: bx, oy: by };
+        }
+      }
+    }
+    const m = p.mv, dx = m.tx - p.x, dy = m.ty - p.y, dist = Math.hypot(dx, dy);
+    if (dist <= step) {
+      if (tankBlocked(p, m.tx, m.ty)) { p.mv = { tx: m.ox, ty: m.oy, ox: m.tx, oy: m.ty }; return; }
+      p.x = m.tx; p.y = m.ty; p.odo += dist; step -= dist; p.mv = null;
+      if (want < 0) return;
+    } else {
+      const nx = p.x + dx / dist * step, ny = p.y + dy / dist * step;
+      if (tankBlocked(p, nx, ny)) { p.mv = { tx: m.ox, ty: m.oy, ox: m.tx, oy: m.ty }; return; } // bị chặn giữa đường: lùi về ô cũ
+      p.x = nx; p.y = ny; p.odo += step; return;
+    }
+  }
+}
 // ================== BẮN ==================
 function bullet(t, kind, dmg, off = 0, spd) {
   const d = t.turretDir, px = -DY[d], py = DX[d];
@@ -1508,12 +1543,7 @@ function update(dt) {
     if (p.alive && !g.ended) {
       p.cd -= dt; p.scd = (p.scd || 0) - dt; p.invuln = Math.max(0, (p.invuln || 0) - dt);
       if (p.maxShield > 0 && p.shield < p.maxShield) p.shield = Math.min(p.maxShield, p.shield + dt * (0.08 + 0.06 * save.rs.shield) * (0.4 + 0.6 * p.hp / p.maxhp));
-      if (dirStack.length) {
-        const d = DIRKEYS[dirStack[dirStack.length - 1]];
-        const spd = p.speed * (g.speedT > 0 ? 1.5 : 1);
-        moveTank(p, d, spd * dt, true);
-        p.turretDir = p.dir;
-      }
+      gridMove(p, dirStack.length ? DIRKEYS[dirStack[dirStack.length - 1]] : -1, p.speed * (g.speedT > 0 ? 1.5 : 1) * dt);
       if (keys.Space || keys.KeyJ || keys.KeyL || keys.Enter || keys.NumpadEnter || keys.ControlLeft || keys.ControlRight || keys.Mouse0) playerFire();
       if (keys.Mouse2) useSpecial();
       if (keys.KeyK) useSpecial();
