@@ -2633,7 +2633,7 @@ function drawHUD() {
     for (const f of g.flags) if (f.active) { ctx.fillStyle = { yellow: '#ff0', blue: '#4af', red: '#f33' }[f.col]; ctx.fillRect(mx + (f.x - 0.5) * ms - 1, my + (f.y - 0.5) * ms - 1, ms + 2, ms + 2); }
     if (save.thermal) {
       for (const b of g.bonuses) { ctx.fillStyle = '#ffe070'; ctx.fillRect(mx + b.x * ms - 1.5, my + b.y * ms - 1.5, 3, 3); }
-      for (const m of g.mines) if (m.fac === 1 && pl && Math.hypot(m.x - pl.x, m.y - pl.y) < 2 + save.thermal * 3) { ctx.fillStyle = '#f0f'; ctx.fillRect(mx + m.x * ms - 1, my + m.y * ms - 1, 2, 2); }
+      for (const m of g.mines) if (m.fac === 1 && g.player && Math.hypot(m.x - g.player.x, m.y - g.player.y) < 2 + save.thermal * 3) { ctx.fillStyle = '#f0f'; ctx.fillRect(mx + m.x * ms - 1, my + m.y * ms - 1, 2, 2); }
     }
     for (const t of g.tanks) if (t.alive && (t.fac === 0 || save.thermal)) { ctx.fillStyle = t.isPlayer ? '#fff' : t.fac === 0 ? '#5f5' : '#f55'; const r = t.isPlayer ? 3 : 2; ctx.fillRect(mx + t.x * ms - r, my + t.y * ms - r, r * 2, r * 2); }
     const S = g.S; ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 1;
@@ -2950,6 +2950,9 @@ bind('endFinal', goMenu);
 
 // ================== VÒNG LẶP ==================
 let lastT = performance.now();
+// lỗi bất ngờ không được làm đứng game: ghi lại 1 lần và chạy tiếp
+const ERRSEEN = new Set();
+function reportErr(e) { const k = String(e && e.message || e); if (!ERRSEEN.has(k)) { ERRSEEN.add(k); console.error('[Tankzors]', e); } }
 function frame(now) {
   const rawDt = (now - lastT) / 1000;
   let dt = Math.min(0.05, rawDt); lastT = now;
@@ -2968,7 +2971,7 @@ function frame(now) {
     if (running && !(state === 'end' && !G.demo)) {
       // chia nhỏ bước để ổn định
       const n = dt > 0.025 ? 2 : 1;
-      for (let i = 0; i < n; i++) update(dt / n);
+      try { for (let i = 0; i < n; i++) update(dt / n); } catch (e) { reportErr(e); }
     }
     if (state === 'brief' || state === 'shop' && shopReturn !== 'play' && G.demo) { /* tĩnh */ }
     // động cơ xe người chơi: to khi chạy, rì rì khi đứng yên, tắt khi không ở trong trận
@@ -2978,7 +2981,7 @@ function frame(now) {
       const moving = mv > 0.0005;
       SFX.engine(moving ? 0.55 : 0.16, moving ? (G.speedT > 0 ? 1.18 : 1.0) : 0.82);
     } else if (state !== 'volume') { SFX.engine(0, 0.8); if (G) G._odoLast = undefined; }
-    render();
+    try { render(); } catch (e) { reportErr(e); try { ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; } catch (_) {} }
     if (G.bossBanner > 0 && !G.demo) drawBossBanner(G.bossBanner);
     if (FPSM.show) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.font = '700 13px sans-serif'; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(W / 2 - 46, H - 26, 92, 20); ctx.fillStyle = FPSM.fps >= 55 ? '#7f7' : FPSM.fps >= 40 ? '#fd6' : '#f77'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(Math.round(FPSM.fps) + ' FPS' + (lowQ() ? ' · thấp' : ''), W / 2, H - 16); }
   }
