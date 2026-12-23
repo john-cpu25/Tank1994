@@ -221,6 +221,8 @@ const SFX = (() => {
       eng = { src, g };
     }
     const v = save.sound ? level * 0.45 * save.vol.engine : 0, t = ac.currentTime;
+    // chỉ đặt lại khi giá trị đổi: gọi mỗi khung hình làm hàng đợi âm thanh phình to → khựng
+    if (eng.lv === v && eng.rt === rate) return; eng.lv = v; eng.rt = rate;
     eng.g.gain.setTargetAtTime(v, t, v > eng.g.gain.value ? 0.08 : 0.18);
     eng.src.playbackRate.setTargetAtTime(rate, t, 0.25);
   }
@@ -531,7 +533,7 @@ function placeWall(tx, ty, wt, killer) {
   const c = g.cells[ty * g.w + tx];
   const tank = g.tanks.find(o => o.alive && Math.abs(o.x - (tx + 0.5)) < 0.9 && Math.abs(o.y - (ty + 0.5)) < 0.9);
   if (tank) { if (killer) killTank(tank, -1); else return true; }
-  c.w = { t: wt, hp: WALL[wt].hp, max: WALL[wt].hp, v: 0 };
+  c.w = { t: wt, hp: WALL[wt].hp, max: WALL[wt].hp, v: 0 }; wallCell(tx, ty);
   debris(tx + 0.5, ty + 0.5, 5, '#999');
   return true;
 }
@@ -564,7 +566,7 @@ function runTrigger(t) {
         if (x < 0 || y < 0 || x >= g.w || y >= g.h) break;
         const c = g.cells[y * g.w + x];
         if (c.w) {
-          c.w = null; debris(x + 0.5, y + 0.5, 10, '#888');
+          c.w = null; debris(x + 0.5, y + 0.5, 10, '#888');  wallCell(x, y);
           const r = P >= 16 ? 4 : P >= 5 ? 3 : P >= 1 ? 2 : 0;
           if (r) explode(x + 0.5, y + 0.5, r * 0.75, P, -1, true); else boomFx(x + 0.5, y + 0.5, 1, true);
           break;
@@ -1132,10 +1134,12 @@ function damageBld(b, dmg) {
 function damageWall(c, dmg) {
   if (!c.w || c.w.hp === Infinity) return false;
   c.w.hp -= dmg;
+  const i = c._i ?? (c._i = G.cells.indexOf(c));
   if (c.w.hp <= 0) {
-    const col = wallColor(c.w.t), i = G.cells.indexOf(c);
-    c.w = null; if (i >= 0) rubble(i % G.w, (i / G.w) | 0, col); return true;
+    const col = wallColor(c.w.t);
+    c.w = null; if (i >= 0) { rubble(i % G.w, (i / G.w) | 0, col); wallCell(i % G.w, (i / G.w) | 0); } return true;
   }
+  if (i >= 0) wallCell(i % G.w, (i / G.w) | 0);
   return false;
 }
 function explode(x, y, r, dmg, fac, walls = true) {
@@ -1768,6 +1772,24 @@ function drawWallHD(w, x, y) {
     ctx.stroke();
   }
 }
+// Lớp tường vẽ sẵn (cùng độ phân giải với nền): mỗi khung hình chỉ dán 1 ảnh thay vì vẽ lại hàng trăm ô tường
+function wallCell(x, y) {
+  const g = G; if (!g || !g.wallLayer) return;
+  const old = ctx, x2 = g.wallLayer.getContext('2d');
+  x2.setTransform(P, 0, 0, P, 0, 0); x2.clearRect(x, y, 1, 1);
+  const c = g.cells[y * g.w + x]; if (!c || !c.w) return;
+  ctx = x2; ctx.imageSmoothingEnabled = hdOn();
+  try {
+    if (c.w.t === 'spike') spr('spikes', (x + y) % 3, x, y, 1, 1);
+    else if (hdOn()) drawWallHD(c.w, x, y);
+    else spr('walls', wallFrame(c.w, x, y), x, y, 1, 1);
+  } finally { ctx = old; }
+}
+function buildWallLayer() {
+  const g = G; if (!g || !g.ground) return;
+  g.wallLayer = mkCanvas(g.ground.width, g.ground.height);
+  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (g.cells[y * g.w + x].w) wallCell(x, y);
+}
 function rubble(tx, ty, col) {
   if (!G || !G.ground) return;
   const x2 = G.ground.getContext('2d'), R = seeded(tx * 97 + ty * 13 + G.time * 7);
@@ -1779,6 +1801,7 @@ function seeded(n) { let s = n * 9301 + 49297; return () => { s = (s * 9301 + 49
 const GROUND_COL = ['#46552a', '#9c8656', '#56564a', '#3e3d36'];
 function makeGround() {
   const g = G, hd = hdOn();
+  g.wallLayer = null;
   P = hd ? 48 : 20;
   const c = mkCanvas(g.w * P, g.h * P), x2 = c.getContext('2d');
   x2.imageSmoothingEnabled = hd; x2.imageSmoothingQuality = 'high';
@@ -1966,12 +1989,8 @@ function render() {
   else for (const f of g.flags) if (f.active) spr('buildings', { blue: 2, red: 3, yellow: 4 }[f.col], f.x - 0.5, f.y - 0.6, 1, 1);
   // tường
   const hd = hdOn(); ctx.imageSmoothingEnabled = hd;
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    const c = g.cells[y * g.w + x]; if (!c.w) continue;
-    if (c.w.t === 'spike') spr('spikes', (x + y) % 3, x, y, 1, 1);
-    else if (hd) drawWallHD(c.w, x, y);
-    else spr('walls', wallFrame(c.w, x, y), x, y, 1, 1);
-  }
+  if (!g.wallLayer) buildWallLayer();
+  if (g.wallLayer) ctx.drawImage(g.wallLayer, 0, 0, g.w, g.h);
   // xác xe cháy
   for (const w of g.wrecks) {
     const a = Math.min(1, w.life / 2);
@@ -2672,9 +2691,9 @@ function frame(now) {
   const rawDt = (now - lastT) / 1000;
   let dt = Math.min(0.05, rawDt); lastT = now;
   // đo FPS; chế độ 'auto' tự chuyển chất lượng thấp nếu dưới ~45 FPS liên tục 4 giây trong trận
-  FPSM.t += rawDt; FPSM.n++;
+  FPSM.t += rawDt; FPSM.n++; FPSM.worst = Math.max(FPSM.worst || 0, rawDt);
   if (FPSM.t >= 1) {
-    FPSM.fps = FPSM.n / FPSM.t; FPSM.t = 0; FPSM.n = 0;
+    FPSM.fps = FPSM.n / FPSM.t; FPSM.t = 0; FPSM.n = 0; FPSM.lastWorst = Math.round((FPSM.worst || 0) * 1000); FPSM.worst = 0;
     if (state === 'play' && save.q === 'auto' && !LOWQ) {
       FPSM.slow = FPSM.fps < 45 ? FPSM.slow + 1 : 0;
       if (FPSM.slow >= 4) { LOWQ = true; resize(); if (G) makeGround(); toast('Máy hơi chậm → đã tự giảm hiệu ứng để mượt hơn (đổi ở menu: Chất lượng)', 3, 'warn'); }
@@ -2698,7 +2717,7 @@ function frame(now) {
     } else if (state !== 'volume') { SFX.engine(0, 0.8); if (G) G._odoLast = undefined; }
     try { render(); } catch (e) { reportErr(e); try { ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; } catch (_) {} }
     if (G.bossBanner > 0 && !G.demo) drawBossBanner(G.bossBanner);
-    if (FPSM.show) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.font = '700 13px sans-serif'; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(W / 2 - 46, H - 26, 92, 20); ctx.fillStyle = FPSM.fps >= 55 ? '#7f7' : FPSM.fps >= 40 ? '#fd6' : '#f77'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(Math.round(FPSM.fps) + ' FPS' + (lowQ() ? ' · thấp' : ''), W / 2, H - 16); }
+    if (FPSM.show) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.font = '700 13px sans-serif'; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(W / 2 - 90, H - 26, 180, 20); ctx.fillStyle = FPSM.fps >= 55 ? '#7f7' : FPSM.fps >= 40 ? '#fd6' : '#f77'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(Math.round(FPSM.fps) + ' FPS · khựng ' + (FPSM.lastWorst || 0) + ' ms' + (lowQ() ? ' · thấp' : ''), W / 2, H - 16); }
   }
   requestAnimationFrame(frame);
 }
