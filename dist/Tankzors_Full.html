@@ -285,13 +285,13 @@ const ASSETS={tank_light:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYAAAAAY
 <script>
 'use strict';
 // ================== CƠ BẢN ==================
-const cv = document.getElementById('c'); let ctx = cv.getContext('2d');
+const cv = document.getElementById('c'); let ctx = cv.getContext('2d', { alpha: false });
 let W = 0, H = 0, DPR = 1, OVL = null;
 function resize() {
   W = innerWidth; H = innerHeight;
   // giới hạn độ phân giải vẽ (màn 2K/4K + phóng to Windows làm canvas quá lớn → giật)
   let lq = false; try { lq = lowQ(); } catch (e) {}
-  DPR = lq ? 1 : Math.max(1, Math.min(window.devicePixelRatio || 1, 1.5, 2200 / Math.max(1, W)));
+  DPR = lq ? Math.min(1, 1440 / Math.max(1, W)) : Math.max(1, Math.min(window.devicePixelRatio || 1, 1.5, 2200 / Math.max(1, W)));
   OVL = null;
   cv.width = W * DPR; cv.height = H * DPR;
   cv.style.width = W + 'px'; cv.style.height = H + 'px';
@@ -1769,7 +1769,7 @@ function update(dt) {
     f.life -= dt;
     if (f.vx !== undefined) { f.x += f.vx * dt; f.y += f.vy * dt; const k = f.t === 'smoke' ? 0.93 : 0.9; f.vx *= Math.pow(k, dt * 60); f.vy *= Math.pow(k, dt * 60); }
   }
-  g.fx = g.fx.filter(f => f.life > 0);
+  { let j = 0; for (let i = 0; i < g.fx.length; i++) if (g.fx[i].life > 0) g.fx[j++] = g.fx[i]; g.fx.length = j; }
   for (const w of g.wrecks) { w.life -= dt; if (w.life > 4 && Math.random() < dt * 3) g.fx.push({ t: 'smoke', x: w.x + rnd(-0.2, 0.2), y: w.y, vx: 0.3, vy: -0.5, life: 1.4, max: 1.4, r: rnd(0.15, 0.3) }); }
   g.wrecks = g.wrecks.filter(w => w.life > 0);
   for (const c of g.clouds) { c.x += c.s * dt; c.y -= c.s * 0.3 * dt; if (c.x > g.w + 6) { c.x = -6; c.y = rnd(0, g.h + 2); } if (c.y < -6) c.y = g.h + 4; }
@@ -1954,6 +1954,19 @@ function spr(name, i, x, y, w, h, fw, fh) {
 let P = 20; // px mỗi ô trên lớp nền (20 = đúng độ phân giải gốc, 48 = chế độ HD)
 function hdOn() { return save.hd !== false && !!IMG.hd_grass; }
 const GLOW = {};
+const RINGC = {}, PADC = {};
+function ringImg(col) {
+  if (RINGC[col]) return RINGC[col];
+  const c = mkCanvas(64, 64), x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 32 * 0.55, 32, 32, 32);
+  gr.addColorStop(0, `rgba(${col},0)`); gr.addColorStop(0.8, `rgba(${col},0.35)`); gr.addColorStop(1, `rgba(${col},0)`);
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return RINGC[col] = c;
+}
+function padGlowImg(col) {
+  if (PADC[col]) return PADC[col];
+  const c = mkCanvas(64, 64), x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 32 * 0.3 / 2.2, 32, 32, 32);
+  gr.addColorStop(0, `rgba(${col},0.32)`); gr.addColorStop(1, `rgba(${col},0)`);
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return PADC[col] = c;
+}
 function glow(r, gg, b) {
   const k = r + ',' + gg + ',' + b;
   if (!GLOW[k]) {
@@ -2169,9 +2182,7 @@ function drawTank(t) {
   if (hdOn()) {
     // vòng sáng mờ dưới xe (bình thường, như trước)
     const col = ['80,220,90', '240,70,50', '', '', '90,170,255'][ring], r = rs * 0.52;
-    const gr = ctx.createRadialGradient(t.x, t.y, r * 0.55, t.x, t.y, r);
-    gr.addColorStop(0, `rgba(${col},0)`); gr.addColorStop(0.8, `rgba(${col},0.35)`); gr.addColorStop(1, `rgba(${col},0)`);
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(t.x, t.y, r, 0, 7); ctx.fill();
+    ctx.drawImage(ringImg(col), t.x - r, t.y - r, r * 2, r * 2); // ảnh vẽ sẵn, không tạo gradient mỗi khung hình
   } else spr('rings', ring, t.x - rs / 2, t.y - rs / 2, rs, rs);
   if (t.shield > 0) { ctx.globalAlpha = 0.6 + 0.3 * Math.sin(G.time * 6); spr('rings', 3, t.x - rs / 2 - 0.05, t.y - rs / 2 - 0.05, rs + 0.1, rs + 0.1); }
   ctx.globalAlpha = t.spawnFx > 0 ? 1 - t.spawnFx * 0.7 : 1;
@@ -2243,8 +2254,7 @@ function render() {
   const y0 = Math.max(0, Math.floor(g.camY - vh / 2) - 2), y1 = Math.min(g.h - 1, Math.ceil(g.camY + vh / 2) + 2);
   // quầng sáng gara (như bản gốc)
   for (const b of g.blds) if (b.kind === 'hangar' && (b.active || b.fac === 0)) {
-    if (hdOn()) { const col = b.fac === 1 ? '255,70,40' : '90,230,100', gr = ctx.createRadialGradient(b.x, b.y, 0.3, b.x, b.y, 2.2);
-      gr.addColorStop(0, `rgba(${col},0.32)`); gr.addColorStop(1, `rgba(${col},0)`); ctx.fillStyle = gr; ctx.fillRect(b.x - 2.2, b.y - 2.2, 4.4, 4.4); }
+    if (hdOn()) { ctx.drawImage(padGlowImg(b.fac === 1 ? '255,70,40' : '90,230,100'), b.x - 2.2, b.y - 2.2, 4.4, 4.4); }
     else { ctx.globalAlpha = 0.75; spr('overlays', b.fac === 1 ? 1 : 0, b.x - 3, b.y - 3, 6, 6); ctx.globalAlpha = 1; }
   }
   if (hdOn()) { ctx.imageSmoothingEnabled = true; for (const b of g.blds) if (b.kind === 'hangar') ctx.drawImage(hdPad(b.fac === 1), b.x - 0.5, b.y - 0.5, 1, 1); ctx.imageSmoothingEnabled = false; }
@@ -2297,9 +2307,9 @@ function render() {
   const BB = { light: 0, plasma: 4, rocket: 8, ap: 13 };
   const BC = { light: '255,220,140', plasma: '110,140,255', rocket: '255,170,80', ap: '255,120,140' };
   for (const b of g.bullets) {
-    const gr = ctx.createLinearGradient(b.x, b.y, b.x - DX[b.dir] * 0.9, b.y - DY[b.dir] * 0.9);
-    gr.addColorStop(0, `rgba(${BC[b.kind]},0.7)`); gr.addColorStop(1, `rgba(${BC[b.kind]},0)`);
-    ctx.strokeStyle = gr; ctx.lineWidth = b.kind === 'rocket' ? 0.14 : 0.08; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - DX[b.dir] * 0.9, b.y - DY[b.dir] * 0.9); ctx.stroke();
+    const lw = b.kind === 'rocket' ? 0.14 : 0.08; ctx.globalAlpha = 0.35; ctx.strokeStyle = `rgb(${BC[b.kind]})`; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - DX[b.dir] * 0.9, b.y - DY[b.dir] * 0.9); ctx.stroke();
+    ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - DX[b.dir] * 0.4, b.y - DY[b.dir] * 0.4); ctx.stroke(); ctx.globalAlpha = 1;
     spr('bullets', BB[b.kind] + b.dir, b.x - 0.6, b.y - 0.6, 1.2, 1.2);
   }
   for (const s of g.shells) {
