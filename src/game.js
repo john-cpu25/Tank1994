@@ -360,7 +360,7 @@ function newGame(levelIdx, demo = false) {
   const m = decodeMap(levelIdx);
   const g = {
     lvl: levelIdx, demo, w: m.w, h: m.h, p: m.p, cells: [], tanks: [], bullets: [], shells: [], fx: [],
-    bonuses: [], mines: [], tnts: [], planes: [], blds: [], flags: [], palms: [], buttons: [], triggers: [], jobs: [], craters: [], wrecks: [], clouds: [],
+    bonuses: [], mines: [], tnts: [], planes: [], blds: [], flags: [], palms: [], buttons: [], triggers: [], jobs: [], craters: [], wrecks: [], clouds: [], burns: [],
     player: null, lives: PD().lives + save.it.life, enemyQ: [], allyQ: [], time: 0, freezeT: 0, shake: 0,
     ended: false, endT: 0, result: null, carrying: null, kills: 0, earned: 0, toasts: [],
     respawnT: 0, speedT: 0, showMap: true,
@@ -849,6 +849,17 @@ function drawBossBanner(t) {
   ctx.fillText(G.endless ? `Đợt ${G.endless.wave} — hạ gục nó để qua đợt` : ['kill', 'turretsKill', 'reachKill', 'reachBoss'].includes(G.obj && G.obj.kind) ? 'Hạ gục xe trùm để hoàn thành màn' : 'Cẩn thận — xe trùm rất trâu và bắn mạnh!', W / 2, y + 74);
   ctx.globalAlpha = 1;
 }
+function planeFx(pl, dt) {
+  const g = G;
+  // khói động cơ + rung nhẹ khi bay ngang qua người chơi
+  if (!lowQ() && Math.random() < dt * 30) {
+    const a = pl.diag ? Math.atan2(pl.vy, pl.vx) : Math.atan2(DY[pl.dir], DX[pl.dir]), side = Math.random() < 0.5 ? -1 : 1;
+    const ex = pl.x - Math.cos(a) * 0.6 - Math.sin(a) * side * 0.95, ey = pl.y - Math.sin(a) * 0.6 + Math.cos(a) * side * 0.95;
+    g.fx.push({ t: 'smoke', x: ex, y: ey, vx: -Math.cos(a) * 0.5, vy: -Math.sin(a) * 0.5, life: 0.9, max: 0.9, r: 0.22, sky: true });
+  }
+  const p = g.player;
+  if (p && Math.hypot(pl.x - p.x, pl.y - p.y) < 6) g.shake = Math.max(g.shake, 0.18);
+}
 function bossAlert(h) {
   const g = G;
   g.quake = 3; g.bossBanner = 3.2;
@@ -1172,7 +1183,14 @@ function boomFx(x, y, r, big) {
     g.fx.push({ t: 'smoke', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rnd(0.8, 1.6), max: 1.6, r: rnd(0.2, 0.4) * r });
   }
   for (let i = 0; i < 6; i++) { const a = rnd(6.283), s = rnd(3, 7); g.fx.push({ t: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rnd(0.2, 0.4), max: 0.4 }); }
-  if (onScreen({ x, y })) { g.shake = Math.max(g.shake, big ? 0.35 : 0.15); SFX.play(big ? 'bigboom' : 'boom', 0.8); }
+  for (let i = 0; i < (big ? 6 : 3); i++) g.fx.push({ t: 'fire', x: x + rnd(-0.4, 0.4) * r, y: y + rnd(-0.4, 0.4) * r, vx: rnd(-0.6, 0.6), vy: rnd(-1, -0.2), life: rnd(0.3, 0.6), max: 0.6, r: rnd(0.18, 0.32) * Math.max(1, r * 0.6) });
+  if (r >= 1.2 && g.burns.length < 24) g.burns.push({ x, y, r: Math.min(0.9, r * 0.35), life: big ? rnd(3, 5) : rnd(1.5, 2.5) });
+  if (onScreen({ x, y })) {
+    // rung màn hình mạnh nhẹ theo cỡ vụ nổ và khoảng cách tới người chơi
+    const p = g.player, d = p ? Math.hypot(p.x - x, p.y - y) : 6, fall = Math.max(0.25, 1 - d / 12);
+    g.shake = Math.max(g.shake, (big ? 0.8 : 0.32) * Math.min(1.6, 0.6 + r * 0.35) * fall);
+    SFX.play(big ? 'bigboom' : 'boom', 0.8);
+  }
 }
 function debris(x, y, n, col) {
   for (let i = 0; i < n; i++) {
@@ -1434,7 +1452,7 @@ function update(dt) {
     t.flash = Math.max(0, t.flash - dt);
     const hpf = t.hp / t.maxhp;
     if (hpf < 0.5 && Math.random() < dt * (hpf < 0.25 ? 14 : 6)) g.fx.push({ t: 'smoke', x: t.x + rnd(-0.2, 0.2), y: t.y + rnd(-0.2, 0.2), vx: rnd(-0.2, 0.2) + 0.3, vy: -rnd(0.3, 0.7), life: rnd(0.8, 1.4), max: 1.4, r: rnd(0.15, 0.3) });
-    if (hpf < 0.25 && Math.random() < dt * 8) g.fx.push({ t: 'fire', x: t.x + rnd(-0.2, 0.2), y: t.y + rnd(-0.2, 0.2), vx: 0, vy: -0.6, life: 0.35, max: 0.35, r: rnd(0.08, 0.16) });
+    if (hpf < 0.25 && Math.random() < dt * 10) g.fx.push({ t: 'fire', x: t.x + rnd(-0.2, 0.2), y: t.y + rnd(-0.2, 0.2), vx: rnd(-0.1, 0.1), vy: -0.5, life: rnd(0.35, 0.6), max: 0.6, r: rnd(0.14, 0.24) });
     if (t.kind !== 'turret' && t.odo - (t.dustOdo || 0) > 0.5) { t.dustOdo = t.odo; const c = tileAt(t.x, t.y); if (c && c.g === 1 && onScreen(t)) g.fx.push({ t: 'dust', x: t.x - DX[t.dir] * 0.4, y: t.y - DY[t.dir] * 0.4, vx: rnd(-0.2, 0.2), vy: rnd(-0.2, 0.2), life: 0.9, max: 0.9, r: rnd(0.2, 0.32) }); }
     t.spawnFx = Math.max(0, t.spawnFx - dt * 1.5);
     if (t.kind === 'turret') t.tang = turnTo(t.tang, t.turretDir * 4, dt, 24); else t.ang = turnTo(t.ang, t.dir * 4, dt, 40);
@@ -1463,7 +1481,7 @@ function update(dt) {
   for (let i = g.planes.length - 1; i >= 0; i--) {
     const pl = g.planes[i], sp = 11 * dt;
     if (pl.diag) {
-      pl.x += pl.vx * dt; pl.y += pl.vy * dt; pl.trav += Math.hypot(pl.vx, pl.vy) * dt;
+      pl.x += pl.vx * dt; pl.y += pl.vy * dt; pl.trav += Math.hypot(pl.vx, pl.vy) * dt; planeFx(pl, dt);
       for (const tg of pl.targets) if (!tg.done && Math.hypot(tg.x - pl.x, tg.y - pl.y) < 0.6) {
         tg.done = true; G.shells.push({ sx: tg.x, sy: tg.y, tx: tg.x, ty: tg.y, t: 0, dur: 0.45, dmg: pl.dmg, fac: -1, r: pl.r, h: 0.6, bomb: true });
       }
@@ -1471,6 +1489,7 @@ function update(dt) {
       continue;
     }
     pl.x += DX[pl.dir] * sp; pl.y += DY[pl.dir] * sp; pl.trav += sp;
+    planeFx(pl, dt);
     const along = pl.trav - 16;
     if (along > 1 && pl.drops < (pl.n || 5) && along > 1 + pl.drops * 1.6) {
       pl.drops++;
@@ -1485,7 +1504,21 @@ function update(dt) {
     if (f.vx !== undefined) { f.x += f.vx * dt; f.y += f.vy * dt; const k = f.t === 'smoke' ? 0.93 : 0.9; f.vx *= Math.pow(k, dt * 60); f.vy *= Math.pow(k, dt * 60); }
   }
   { let j = 0; for (let i = 0; i < g.fx.length; i++) if (g.fx[i].life > 0) g.fx[j++] = g.fx[i]; g.fx.length = j; }
-  for (const w of g.wrecks) { w.life -= dt; if (w.life > 4 && Math.random() < dt * 3) g.fx.push({ t: 'smoke', x: w.x + rnd(-0.2, 0.2), y: w.y, vx: 0.3, vy: -0.5, life: 1.4, max: 1.4, r: rnd(0.15, 0.3) }); }
+  const LQx = lowQ();
+  for (const w of g.wrecks) {
+    w.life -= dt;
+    if (!onScreen(w)) continue;
+    if (w.life > 5 && Math.random() < dt * (LQx ? 6 : 14)) g.fx.push({ t: 'fire', x: w.x + rnd(-0.3, 0.3), y: w.y + rnd(-0.3, 0.3), vx: rnd(-0.1, 0.1), vy: -0.6, life: rnd(0.4, 0.8), max: 0.8, r: rnd(0.16, 0.3) });
+    if (w.life > 2 && Math.random() < dt * (LQx ? 2 : 5)) g.fx.push({ t: 'smoke', x: w.x + rnd(-0.2, 0.2), y: w.y + rnd(-0.2, 0.2), vx: 0.35 + rnd(-0.1, 0.1), vy: -0.55, life: rnd(1.4, 2.2), max: 2.2, r: rnd(0.25, 0.4) });
+  }
+  // đám cháy trên mặt đất sau vụ nổ lớn
+  for (let i = g.burns.length - 1; i >= 0; i--) {
+    const b = g.burns[i]; b.life -= dt; if (b.life <= 0) { g.burns.splice(i, 1); continue; }
+    if (!onScreen(b)) continue;
+    const k = Math.min(1, b.life / 1.5);
+    if (Math.random() < dt * 12 * k * (LQx ? 0.5 : 1)) g.fx.push({ t: 'fire', x: b.x + rnd(-b.r, b.r), y: b.y + rnd(-b.r, b.r), vx: 0, vy: -0.5, life: rnd(0.3, 0.6), max: 0.6, r: rnd(0.12, 0.22) * (0.6 + k * 0.4) });
+    if (Math.random() < dt * 3 * (LQx ? 0.5 : 1)) g.fx.push({ t: 'smoke', x: b.x + rnd(-b.r, b.r), y: b.y + rnd(-b.r, b.r), vx: 0.3, vy: -0.5, life: rnd(1.2, 2), max: 2, r: rnd(0.22, 0.36) });
+  }
   g.wrecks = g.wrecks.filter(w => w.life > 0);
   for (const c of g.clouds) { c.x += c.s * dt; c.y -= c.s * 0.3 * dt; if (c.x > g.w + 6) { c.x = -6; c.y = rnd(0, g.h + 2); } if (c.y < -6) c.y = g.h + 4; }
   if (g.fx.length > 900) g.fx.splice(0, g.fx.length - 900);
@@ -1669,6 +1702,56 @@ function spr(name, i, x, y, w, h, fw, fh) {
 let P = 20; // px mỗi ô trên lớp nền (20 = đúng độ phân giải gốc, 48 = chế độ HD)
 function hdOn() { return save.hd !== false && !!IMG.hd_grass; }
 const GLOW = {};
+// ---- khói, lửa, máy bay ném bom: ảnh vẽ sẵn 1 lần ----
+const PUFF = {};
+function puffImg(kind) {
+  if (PUFF[kind]) return PUFF[kind];
+  const S = 64, c = mkCanvas(S, S), x = c.getContext('2d');
+  if (kind === 'smoke' || kind === 'dust') {
+    const base = kind === 'smoke' ? [52, 50, 46] : [200, 178, 130];
+    const R = seeded(kind === 'smoke' ? 7 : 11);
+    for (let i = 0; i < 7; i++) { // cụm nhiều quả cầu mềm → khói có hình khối
+      const cx = 32 + (R() - 0.5) * 22, cy = 32 + (R() - 0.5) * 22, r = 12 + R() * 10, l = (R() - 0.5) * 30;
+      const g = x.createRadialGradient(cx - r * 0.3, cy - r * 0.3, 1, cx, cy, r);
+      g.addColorStop(0, `rgba(${base.map(v => Math.max(0, Math.min(255, v + l + 25))).join(',')},0.55)`); g.addColorStop(1, `rgba(${base.join(',')},0)`);
+      x.fillStyle = g; x.fillRect(0, 0, S, S);
+    }
+  } else if (kind === 'fire') {
+    const g = x.createRadialGradient(32, 36, 1, 32, 32, 30);
+    g.addColorStop(0, 'rgba(255,255,220,1)'); g.addColorStop(0.18, 'rgba(255,225,110,0.95)'); g.addColorStop(0.45, 'rgba(255,120,20,0.7)'); g.addColorStop(0.75, 'rgba(190,40,10,0.25)'); g.addColorStop(1, 'rgba(120,20,0,0)');
+    x.fillStyle = g; x.beginPath(); x.moveTo(32, 2); x.bezierCurveTo(50, 20, 60, 40, 32, 62); x.bezierCurveTo(4, 40, 14, 20, 32, 2); x.fill();
+  }
+  return PUFF[kind] = c;
+}
+let BOMBER = null;
+function bomberImg() { // máy bay ném bom 2 động cơ nhìn từ trên xuống, mũi hướng sang phải
+  if (BOMBER) return BOMBER;
+  const S = 256, c = mkCanvas(S, S), x = c.getContext('2d'); x.translate(S / 2, S / 2);
+  const metal = (x0, y0, x1, y1, a, b, m) => { const g = x.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, a); g.addColorStop(0.5, m); g.addColorStop(1, b); return g; };
+  // cánh chính
+  x.fillStyle = metal(0, -110, 0, 110, '#3d4636', '#2c3327', '#6b7660');
+  x.beginPath(); x.moveTo(18, -8); x.lineTo(-6, -116); x.lineTo(-30, -116); x.lineTo(-22, -8); x.lineTo(-22, 8); x.lineTo(-30, 116); x.lineTo(-6, 116); x.lineTo(18, 8); x.closePath(); x.fill();
+  x.strokeStyle = 'rgba(0,0,0,0.45)'; x.lineWidth = 2; x.stroke();
+  // đuôi
+  x.beginPath(); x.moveTo(-86, -4); x.lineTo(-104, -42); x.lineTo(-116, -42); x.lineTo(-106, -4); x.lineTo(-106, 4); x.lineTo(-116, 42); x.lineTo(-104, 42); x.lineTo(-86, 4); x.closePath(); x.fill(); x.stroke();
+  // thân
+  x.fillStyle = metal(0, -16, 0, 16, '#2a3024', '#232820', '#7d8a70');
+  x.beginPath(); x.moveTo(96, 0); x.quadraticCurveTo(90, -15, 60, -15); x.lineTo(-100, -8); x.lineTo(-110, 0); x.lineTo(-100, 8); x.lineTo(60, 15); x.quadraticCurveTo(90, 15, 96, 0); x.fill(); x.stroke();
+  // kính buồng lái
+  x.fillStyle = 'rgba(120,200,255,0.85)'; x.beginPath(); x.ellipse(70, 0, 14, 7, 0, 0, 7); x.fill();
+  x.fillStyle = 'rgba(255,255,255,0.6)'; x.beginPath(); x.ellipse(74, -2, 5, 2, 0, 0, 7); x.fill();
+  // động cơ
+  for (const sy of [-52, 52]) {
+    x.fillStyle = metal(0, sy - 11, 0, sy + 11, '#222', '#1a1a1a', '#5a5f58'); x.beginPath(); x.ellipse(14, sy, 30, 10, 0, 0, 7); x.fill(); x.stroke();
+    x.fillStyle = '#111'; x.beginPath(); x.arc(44, sy, 5, 0, 7); x.fill();
+  }
+  // phù hiệu
+  x.fillStyle = '#e8e2c8'; x.beginPath(); x.arc(-16, -82, 9, 0, 7); x.arc(-16, 82, 9, 0, 7); x.fill();
+  x.fillStyle = '#c0281c'; x.beginPath(); x.arc(-16, -82, 5, 0, 7); x.arc(-16, 82, 5, 0, 7); x.fill();
+  // khoang bom
+  x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(-40, -6, 50, 12);
+  BOMBER = c; IMG.__bomber = c; return c;
+}
 const RINGC = {}, PADC = {};
 function ringImg(col) {
   if (RINGC[col]) return RINGC[col];
@@ -1786,6 +1869,13 @@ function drawWallHD(w, x, y) {
   }
 }
 // Lớp tường vẽ sẵn (cùng độ phân giải với nền): mỗi khung hình chỉ dán 1 ảnh thay vì vẽ lại hàng trăm ô tường
+// chỉ dán phần ảnh lớn nằm trong khung nhìn (bản đồ to vẽ toàn bộ mỗi khung hình rất tốn)
+function blitView(img, g, vx0, vy0, vx1, vy1) {
+  const x0 = Math.max(0, Math.floor(vx0)), y0 = Math.max(0, Math.floor(vy0)), x1 = Math.min(g.w, Math.ceil(vx1)), y1 = Math.min(g.h, Math.ceil(vy1));
+  if (x1 <= x0 || y1 <= y0) return;
+  const k = img.width / g.w;
+  ctx.drawImage(img, x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k, x0, y0, x1 - x0, y1 - y0);
+}
 function wallCell(x, y) {
   const g = G; if (!g || !g.wallLayer) return;
   const old = ctx, x2 = g.wallLayer.getContext('2d');
@@ -1957,14 +2047,14 @@ function render() {
   ty = g.h <= vh - 1.5 ? g.h / 2 : clamp(ty, vh / 2 - 1, g.h - vh / 2 + 1.2);
   const kk = 1 - Math.pow(0.0005, (g._dt || 1 / 60));
   g.camX += (tx - g.camX) * kk; g.camY += (ty - g.camY) * kk;
-  const sh = g.shake * 0.2;
-  const ox = W / 2 - g.camX * S + (sh ? rnd(-sh, sh) * S : 0), oy = H / 2 - g.camY * S + (sh ? rnd(-sh, sh) * S : 0);
+  const sh = Math.min(0.35, g.shake * 0.22);
+  const tq = g.time * 47, ox = W / 2 - g.camX * S + (sh ? (Math.sin(tq) * 0.7 + rnd(-0.3, 0.3)) * sh * S : 0), oy = H / 2 - g.camY * S + (sh ? (Math.cos(tq * 1.3) * 0.7 + rnd(-0.3, 0.3)) * sh * S : 0);
   const VX0 = -ox / S - 2, VY0 = -oy / S - 2, VX1 = VX0 + W / S + 4, VY1 = VY0 + H / S + 4, LQ = lowQ();
   const inV = (x, y, m = 0) => x > VX0 - m && x < VX1 + m && y > VY0 - m && y < VY1 + m;
   g.ox = ox; g.oy = oy;
   ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * ox, DPR * oy);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(g.ground, 0, 0, g.w, g.h);
+  blitView(g.ground, g, VX0, VY0, VX1, VY1);
   const x0 = Math.max(0, Math.floor(g.camX - vw / 2) - 2), x1 = Math.min(g.w - 1, Math.ceil(g.camX + vw / 2) + 2);
   const y0 = Math.max(0, Math.floor(g.camY - vh / 2) - 2), y1 = Math.min(g.h - 1, Math.ceil(g.camY + vh / 2) + 2);
   // quầng sáng gara (như bản gốc)
@@ -2000,7 +2090,7 @@ function render() {
   // tường
   const hd = hdOn(); ctx.imageSmoothingEnabled = hd;
   if (!g.wallLayer) buildWallLayer();
-  if (g.wallLayer) ctx.drawImage(g.wallLayer, 0, 0, g.w, g.h);
+  if (g.wallLayer) blitView(g.wallLayer, g, VX0, VY0, VX1, VY1);
   // xác xe cháy
   for (const w of g.wrecks) {
     const a = Math.min(1, w.life / 2);
@@ -2030,7 +2120,11 @@ function render() {
   for (const s of g.shells) {
     const f = s.t / s.dur, x = s.sx + (s.tx - s.sx) * f, y = s.sy + (s.ty - s.sy) * f, z = Math.sin(f * Math.PI) * s.h;
     ctx.globalAlpha = 0.6; spr('bullets', s.fac === 0 || s.fac === -1 ? 18 : 17, s.tx - 0.6, s.ty - 0.6, 1.2, 1.2); ctx.globalAlpha = 1;
-    spr('bullets', s.bomb ? 12 : 22 - Math.floor(f * 4) % 4, x - 0.6, y - z - 0.6, 1.2, 1.2);
+    if (s.bomb && hdOn()) { // bom rơi: to dần khi gần đất, có bóng
+      const k = 0.55 + f * 0.45; ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(s.tx, s.ty, 0.22 * f + 0.05, 0.12 * f + 0.03, 0, 0, 7); ctx.fill();
+      ctx.save(); ctx.translate(x, y - z * 2.2); ctx.scale(k, k); ctx.fillStyle = '#2b2f26'; ctx.beginPath(); ctx.ellipse(0, 0, 0.13, 0.28, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#5a6150'; ctx.fillRect(-0.15, -0.38, 0.3, 0.08); ctx.fillStyle = '#c8a040'; ctx.fillRect(-0.13, 0.05, 0.26, 0.05); ctx.restore();
+    } else spr('bullets', s.bomb ? 12 : 22 - Math.floor(f * 4) % 4, x - 0.6, y - z - 0.6, 1.2, 1.2);
   }
   // hiệu ứng
   for (const f of g.fx) {
@@ -2041,9 +2135,9 @@ function render() {
     } else if (f.t === 'flash') { ctx.globalAlpha = a * 0.8; ctx.fillStyle = f.col; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill(); }
     else if (f.t === 'spark') { ctx.globalAlpha = a; ctx.fillStyle = '#ffe080'; ctx.fillRect(f.x - 0.04, f.y - 0.04, 0.08, 0.08); }
     else if (f.t === 'debris') { ctx.globalAlpha = a; ctx.fillStyle = f.col; ctx.fillRect(f.x - f.r, f.y - f.r, f.r * 2, f.r * 2); }
-    else if (f.t === 'smoke') { ctx.globalAlpha = a * 0.38; ctx.fillStyle = '#2a2925'; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1.9 - a), 0, 7); ctx.fill(); }
-    else if (f.t === 'dust') { ctx.globalAlpha = a * 0.3; ctx.fillStyle = '#c8b080'; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1.8 - a), 0, 7); ctx.fill(); }
-    else if (f.t === 'fire') { ctx.globalAlpha = a; ctx.fillStyle = a > 0.5 ? '#ffd860' : '#ff7a20'; ctx.fillRect(f.x - f.r / 2, f.y - f.r / 2, f.r, f.r); }
+    else if (f.t === 'smoke') { const r = f.r * (2.6 - a * 1.2); ctx.globalAlpha = Math.min(1, a * 1.6) * (f.sky ? 0.5 : 0.8); ctx.imageSmoothingEnabled = true; ctx.drawImage(puffImg('smoke'), f.x - r, f.y - r, r * 2, r * 2); }
+    else if (f.t === 'dust') { const r = f.r * (2.4 - a); ctx.globalAlpha = a * 0.55; ctx.imageSmoothingEnabled = true; ctx.drawImage(puffImg('dust'), f.x - r, f.y - r, r * 2, r * 2); }
+    else if (f.t === 'fire') { const r = f.r * (1.6 + (1 - a) * 0.8); ctx.globalAlpha = Math.min(1, a * 1.5); ctx.imageSmoothingEnabled = true; ctx.drawImage(puffImg('fire'), f.x - r, f.y - r * 1.3, r * 2, r * 2.4); }
     else if (f.t === 'ring') { const k = 1 - a; ctx.globalAlpha = a * 0.8; ctx.strokeStyle = `rgba(${f.col || '255,220,150'},1)`; ctx.lineWidth = 0.12 * a + 0.02; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (0.2 + k * 0.9), 0, 7); ctx.stroke(); }
     ctx.globalAlpha = 1;
   }
@@ -2067,8 +2161,21 @@ function render() {
   for (const p of g.planes) {
     const ang = (p.diag ? Math.atan2(p.vy, p.vx) : Math.atan2(DY[p.dir], DX[p.dir])) + Math.PI / 4;
     if (p.diag) for (const tg of p.targets) if (!tg.done) spr('bullets', 17, tg.x - 0.6, tg.y - 0.6, 1.2, 1.2);
+    if (hdOn()) {
+      const a2 = ang - Math.PI / 4, S2 = 4.6, im = bomberImg();
+      ctx.imageSmoothingEnabled = true;
+      ctx.save(); ctx.translate(p.x + 1.6, p.y + 2.2); ctx.rotate(a2); ctx.globalAlpha = 0.35; ctx.drawImage(darkSheet('__bomber'), -S2 / 2, -S2 / 2, S2, S2); ctx.restore();
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(a2); ctx.globalAlpha = 1; ctx.drawImage(im, -S2 / 2, -S2 / 2, S2, S2);
+      // cánh quạt quay
+      ctx.globalAlpha = 0.35; ctx.fillStyle = '#ddd';
+      for (const sy of [-52, 52]) { ctx.beginPath(); ctx.ellipse(46 / 256 * S2, sy / 256 * S2, 0.05, 0.42, 0, 0, 7); ctx.fill(); }
+      ctx.globalAlpha = 0.8; ctx.strokeStyle = '#111'; ctx.lineWidth = 0.04;
+      for (const sy of [-52, 52]) { const r = (g.time * 40) % 6.283; ctx.beginPath(); ctx.moveTo(46 / 256 * S2, sy / 256 * S2 - Math.cos(r) * 0.4); ctx.lineTo(46 / 256 * S2, sy / 256 * S2 + Math.cos(r) * 0.4); ctx.stroke(); }
+      ctx.restore(); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
+    } else {
     ctx.save(); ctx.translate(p.x + 1.2, p.y + 1.6); ctx.rotate(ang); ctx.globalAlpha = 0.5; spr('aircrafts', 1, -2.1, -2.1, 4.2, 4.2); ctx.restore();
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(ang); spr('aircrafts', 0, -2.1, -2.1, 4.2, 4.2); ctx.restore();
+    }
   }
   // ---- lớp ánh sáng phát quang
   if (!LQ) {
